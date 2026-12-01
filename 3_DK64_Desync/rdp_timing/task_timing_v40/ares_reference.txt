@@ -1,0 +1,360 @@
+# task_timing v40 - a game's RSP graphics task (F3DEX2, display list, RDRAM image dumped from ares) replayed on the console; v22: and its SP DMA transfers alone beside the RDP; v23: the VI checked to be running, the RSP merely busy beside the RDP; v24: DP_END writes and output written in place
+# tv_type	NTSC
+# memory_size	8388608
+# runs_per_case	3
+# T lines: dump, vi (game = the dumped VI registers; vi_off), cpu (idle = polling; chase = 16 dependent line fills per poll), run, t_sp (COP0 ticks from SP go to RSP halt; 46.875 MHz, 1 VI = 781250), t_dp (to the DP interrupt), t_end (RSP halted and RDP idle), DP interrupts, DPC_CLOCK (counters cleared at start; wraps at 2^24), chase loads, DPC_CURRENT at the end, DPC_STATUS when the RSP halted
+# cpu column suffixes: +bigfifo = the OSTask output FIFO moved to a 1 MiB buffer at 0x500000 (the RSP never waits for the RDP; both run free); +bigfifo+frozen = the same with the RDP frozen while the RSP runs (t_sp = the RSP alone), then unfrozen with the counters cleared (t_dp/t_end/clock = the RDP alone, measured from the unfreeze)
+# U lines (v21): dump, vi, cpu, run, ticks to the first DPC_END write, ticks before the RSP halted during which DPC_CURRENT == DPC_END (the RDP had fetched all the RSP had handed over), DPC_END writes seen, FIFO wraps, bytes handed over, bytes fetched
+# TR lines (v21, last run of each condition): dump, vi, cpu, samples, then every 15625 ticks (1/50 VI): bytes the RSP has handed over (DPC_END) / bytes the RDP has fetched (DPC_CURRENT), both followed through the wraps of the 8 KiB FIFO by the CPU's polling loop
+# v22: cpu column suffixes +replay / +replay_neutral / +replay_skip = the task run with the 1 MiB FIFO and the RDP frozen, then the RDP unfrozen (counters cleared) together with a small microcode that repeats the task's SP DMA transfers from a table (address, length, direction, pause since the previous transfer; recorded in the series v20 harness): +replay at the task's own addresses (its output, which went to 0x500000 onward, is written 0x80000 further on), +replay_neutral all of them in 64 KiB at 480000, +replay_skip the pauses and the table's own DMAs (3 KiB each) without the transfers. For these rows t_sp = the replay's duration and the last column = the RSP alone (ticks) of the run that made the list
+# bar_s1716: 773 transfers in the table (184 of them writes to 0x5xxxxx), table 12288 bytes
+# bar_s1727: 749 transfers in the table (180 of them writes to 0x5xxxxx), table 9216 bytes
+# bar_s1745: 970 transfers in the table (242 of them writes to 0x5xxxxx), table 12288 bytes
+# bar_s1767: 1184 transfers in the table (473 of them writes to 0x5xxxxx), table 15360 bytes
+# bar_s1772: 1200 transfers in the table (484 of them writes to 0x5xxxxx), table 15360 bytes
+# bar_s1905: 1097 transfers in the table (218 of them writes to 0x5xxxxx), table 12288 bytes
+# v24: the table the microcode reads is at 79E620. cpu column suffixes +replay_dpend = as +replay, and after each of the task's output writes the microcode writes DP_END (the value it already has); +replay_inplace = the output writes go where the task put them (each is first read, then written back, so the list stays as it is); +replay_pairref = the same read + write pairs 0x80000 further on (the reference for +replay_inplace)
+# E lines (v24, last run of +bigfifo): dump, vi, count, then the first 64 stretches during which DPC_CURRENT == DPC_END before the RSP halted (the RDP waits for the RSP): ticks at its start : its length in ticks : bytes the RDP had fetched (the U line's second number is the sum of all of them)
+# VI registers after display_close (VI off): 00003302 00000000 00000008 00000002 00000050 03E52239 0000020D 00000C15 0C150C15 00000000 00230203 000E0204 00000400 00000400
+# v25: the vi column = what the VI shows and whether the AI plays: game = v24's row (the game's CTRL / WIDTH / X_SCALE, our status picture); game_own = the VI showing what it showed in the game (the dumped VI_ORIGIN); game_own_allregs = all the dumped VI registers; game_colour = the frame buffer the task draws into; game_z = the depth buffer (0x3DAA80); game_mb5 = 0x580280 (nothing there); game_mb0 = 0x040280 (the megabyte of the game's output FIFO); +ai = the AI playing silence at 22047 Hz from 0x07EB10 / 0x07F590 / 0x080010 (1472 bytes each, as the game). Only the game's own 8 KiB FIFO with the CPU polling. Three more columns at the end of a T line: DPC_TMEM, DPC_PIPEBUSY, DPC_BUFBUSY
+# v26: the +ai rows come after all the others (v25 lost the VI on the console after its first AI condition), the AI plays out before its DMA is switched off, two more attempts to start the VI (5, 6: after a libdragon display_init / display_close). Five more columns: VI probe after the run, VI_CTRL and VI_ORIGIN read back before the run, VI_V_CURRENT then and 1 ms later
+# v27: the vi column ends in _l<half-line> when the task was started on that half-line of the VI's field (waiting for VI_V_CURRENT just before the go); the picture is half-lines 37 to 511. The game starts its task near half-line 44
+# v28: the VI is not switched off and on around the runs any more. Phase 0: every task with the VI off (as libdragon's display_close leaves it). Then the VI is switched on once, during the vertical blanking (the console's timings, the game's CTRL / WIDTH / X_SCALE), and stays on: before a run VI_ORIGIN is set to what the game showed (written on half-line 516), after it back to the status picture. The probe is taken on half-lines 100 to 170 (inside the picture). Every VI row starts on a half-line (_l<n>). The VI interrupt is masked after display_close (libdragon's handler would write VI_H_VIDEO = 0 on every interrupt). _quiet = the polling loop reads SP_STATUS, MI_INTR and AI_STATUS only (no DPC_END / DPC_CURRENT; no U / TR line). The last two columns of a T line: VI_V_CURRENT after the probe and at the go. attempts 0 = the probe before the run was below 1.02 x the VI-off value: ignore the row
+# v40: G lines = what an SP DMA transfer costs the RSP, by the time since the transfer before it (rsp_dmagap.S; the RDP idle, the CPU waiting without a bus access): vi_off = VI_CTRL 0 (measured first) / vi_on = the VI showing the status picture, each run started on half-line 44, direction (read = RDRAM to DMEM, write = DMEM to RDRAM, skip = the same path without the transfer), length in bytes, wait (wait = DMA busy clear before the start; queued = only DMA full clear: the transfer is handed over while the one before it runs), empty instructions between the end of the wait and the start, iterations of the delay loop after the wait, same = every transfer at RDRAM 0x480000 / rows = alternately 0x480000 and 0x4C0000, transfers per run, COP0 ticks of three runs (go to break). Then the six tasks with the RSP alone (idle+bigfifo+frozen: t_sp) and the RDP alone.
+# status picture (what the VI shows between the runs) at 778E00, chase buffer at 768BF0
+# v23: the last two columns of a T line = VI probe (ticks of 4096 dependent line fills before the run; 88644 with the VI off) and the attempts needed to get the VI running (0 = it could NOT be confirmed running: ignore the row). cpu column suffix +rsp_spin = as +replay_skip, but the RSP runs an empty loop for as long as the task ran (no transfer at all)
+G	vi_off	skip	8	queued	0	0	same	256	6387	6382	6391
+G	vi_off	skip	8	wait	0	0	same	256	6202	6193	6198
+G	vi_off	skip	8	wait	1	0	same	256	6387	6386	6387
+G	vi_off	skip	8	wait	2	0	same	256	6580	6580	6580
+G	vi_off	skip	8	wait	3	0	same	256	6773	6769	6774
+G	vi_off	skip	8	wait	4	0	same	256	6963	6962	6963
+G	vi_off	skip	8	wait	5	0	same	256	7156	7156	7156
+G	vi_off	skip	8	wait	6	0	same	256	7345	7349	7345
+G	vi_off	skip	8	wait	7	0	same	256	7543	7538	7539
+G	vi_off	skip	8	wait	8	0	same	256	7732	7732	7732
+G	vi_off	skip	8	wait	9	0	same	256	7921	7925	7921
+G	vi_off	skip	8	wait	10	0	same	256	8092	8119	8114
+G	vi_off	skip	8	wait	11	0	same	256	8294	8308	8304
+G	vi_off	skip	8	wait	12	0	same	256	8475	8501	8497
+G	vi_off	skip	8	wait	13	0	same	256	8673	8690	8691
+G	vi_off	skip	8	wait	14	0	same	256	8866	8884	8884
+G	vi_off	skip	8	wait	15	0	same	256	9060	9073	9077
+G	vi_off	skip	8	wait	0	4	same	256	9442	9460	9460
+G	vi_off	skip	8	queued	0	4	same	256	9627	9654	9653
+G	vi_off	skip	8	wait	0	16	same	256	16368	16377	16367
+G	vi_off	skip	8	queued	0	16	same	256	16566	16561	16565
+G	vi_off	skip	8	wait	0	64	same	256	44002	44020	44020
+G	vi_off	skip	8	queued	0	64	same	256	44209	44209	44214
+G	vi_off	read	8	queued	0	0	same	256	7736	7746	7741
+G	vi_off	read	8	wait	0	0	same	256	10427	10428	10427
+G	vi_off	read	8	wait	8	0	same	256	11768	11773	11769
+G	vi_off	read	8	wait	15	0	same	256	13119	13118	13114
+G	vi_off	read	8	wait	0	4	same	256	13492	13501	13501
+G	vi_off	read	8	wait	0	16	same	256	20386	20413	20413
+G	vi_off	read	8	wait	0	64	same	256	48057	48061	48061
+G	vi_off	read	64	queued	0	0	same	256	9469	9483	9482
+G	vi_off	read	64	wait	0	0	same	256	11566	11584	11584
+G	vi_off	read	64	wait	1	0	same	256	11570	11584	11584
+G	vi_off	read	64	wait	2	0	same	256	11773	11777	11778
+G	vi_off	read	64	wait	3	0	same	256	11949	11971	11966
+G	vi_off	read	64	wait	4	0	same	256	12146	12160	12160
+G	vi_off	read	64	wait	5	0	same	256	12349	12353	12354
+G	vi_off	read	64	wait	6	0	same	256	12529	12543	12547
+G	vi_off	read	64	wait	7	0	same	256	12718	12736	12736
+G	vi_off	read	64	wait	8	0	same	256	12925	12929	12930
+G	vi_off	read	64	wait	9	0	same	256	13105	13119	13123
+G	vi_off	read	64	wait	10	0	same	256	13294	13312	13317
+G	vi_off	read	64	wait	11	0	same	256	13506	13505	13506
+G	vi_off	read	64	wait	12	0	same	256	13686	13699	13694
+G	vi_off	read	64	wait	13	0	same	256	13874	13893	13888
+G	vi_off	read	64	wait	14	0	same	256	14086	14081	14077
+G	vi_off	read	64	wait	15	0	same	256	14266	14270	14275
+G	vi_off	read	64	wait	0	4	same	256	14644	14658	14657
+G	vi_off	read	64	wait	0	16	same	256	21565	21569	21570
+G	vi_off	read	64	wait	0	64	same	256	49209	49217	49213
+G	vi_off	read	64	queued	0	0	rows	256	9460	9482	9482
+G	vi_off	read	64	wait	0	0	rows	256	11575	11584	11584
+G	vi_off	read	64	wait	0	16	rows	256	21565	21565	21569
+G	vi_off	read	256	queued	0	0	same	256	15225	15238	15238
+G	vi_off	read	256	wait	0	0	same	256	17348	17349	17344
+G	vi_off	read	256	wait	1	0	same	256	17344	17349	17344
+G	vi_off	read	256	wait	2	0	same	256	17520	17537	17533
+G	vi_off	read	256	wait	3	0	same	256	17731	17731	17726
+G	vi_off	read	256	wait	4	0	same	256	17924	17920	17925
+G	vi_off	read	256	wait	5	0	same	256	18091	18114	18113
+G	vi_off	read	256	wait	6	0	same	256	18307	18307	18302
+G	vi_off	read	256	wait	7	0	same	256	18478	18500	18496
+G	vi_off	read	256	wait	8	0	same	256	18689	18690	18689
+G	vi_off	read	256	wait	9	0	same	256	18869	18879	18883
+G	vi_off	read	256	wait	10	0	same	256	19063	19072	19072
+G	vi_off	read	256	wait	11	0	same	256	19243	19265	19266
+G	vi_off	read	256	wait	12	0	same	256	19446	19454	19459
+G	vi_off	read	256	wait	13	0	same	256	19625	19648	19648
+G	vi_off	read	256	wait	14	0	same	256	19819	19841	19842
+G	vi_off	read	256	wait	15	0	same	256	20022	20035	20030
+G	vi_off	read	256	wait	0	4	same	256	20395	20418	20413
+G	vi_off	read	256	wait	0	16	same	256	27316	27325	27330
+G	vi_off	read	256	wait	0	64	same	256	54955	54978	54977
+G	vi_off	read	256	queued	0	0	rows	256	15225	15238	15238
+G	vi_off	read	256	wait	0	0	rows	256	17340	17344	17344
+G	vi_off	read	256	wait	0	16	rows	256	27334	27330	27325
+G	vi_off	read	1000	queued	0	0	same	256	36348	36361	36361
+G	vi_off	read	1000	wait	0	0	same	256	39223	39227	39228
+G	vi_off	read	1000	wait	8	0	same	256	40573	40573	40573
+G	vi_off	read	1000	wait	15	0	same	256	41918	41914	41919
+G	vi_off	read	1000	wait	0	4	same	256	42274	42301	42301
+G	vi_off	read	1000	wait	0	16	same	256	49204	49209	49213
+G	vi_off	read	1000	wait	0	64	same	256	76839	76861	76861
+G	vi_off	read	1000	queued	0	0	rows	256	36356	36356	36361
+G	vi_off	read	1000	wait	0	0	rows	256	39223	39227	39227
+G	vi_off	read	1000	wait	0	16	rows	256	49200	49213	49213
+G	vi_off	write	8	queued	0	0	same	256	7179	7174	7174
+G	vi_off	write	8	wait	0	0	same	256	8110	8128	8128
+G	vi_off	write	8	wait	8	0	same	256	9464	9474	9473
+G	vi_off	write	8	wait	15	0	same	256	10801	10815	10819
+G	vi_off	write	8	wait	0	4	same	256	11184	11201	11202
+G	vi_off	write	8	wait	0	16	same	256	18109	18114	18109
+G	vi_off	write	8	wait	0	64	same	256	45739	45762	45761
+G	vi_off	write	64	queued	0	0	same	256	7457	7458	7462
+G	vi_off	write	64	wait	0	0	same	256	10414	10427	10428
+G	vi_off	write	64	wait	8	0	same	256	11769	11773	11773
+G	vi_off	write	64	wait	15	0	same	256	13096	13114	13119
+G	vi_off	write	64	wait	0	4	same	256	13492	13501	13501
+G	vi_off	write	64	wait	0	16	same	256	20413	20413	20409
+G	vi_off	write	64	wait	0	64	same	256	48057	48061	48061
+G	vi_off	write	64	queued	0	0	rows	256	7449	7462	7462
+G	vi_off	write	64	wait	0	0	rows	256	10432	10427	10427
+G	vi_off	write	64	wait	0	16	rows	256	20399	20408	20413
+G	vi_off	write	256	queued	0	0	same	256	12920	12934	12939
+G	vi_off	write	256	wait	0	0	same	256	15040	15040	15040
+G	vi_off	write	256	wait	1	0	same	256	15018	15040	15044
+G	vi_off	write	256	wait	2	0	same	256	15233	15234	15233
+G	vi_off	write	256	wait	3	0	same	256	15418	15423	15427
+G	vi_off	write	256	wait	4	0	same	256	15603	15616	15616
+G	vi_off	write	256	wait	5	0	same	256	15814	15810	15809
+G	vi_off	write	256	wait	6	0	same	256	15999	15998	16003
+G	vi_off	write	256	wait	7	0	same	256	16174	16192	16192
+G	vi_off	write	256	wait	8	0	same	256	16377	16385	16386
+G	vi_off	write	256	wait	9	0	same	256	16556	16575	16579
+G	vi_off	write	256	wait	10	0	same	256	16763	16768	16773
+G	vi_off	write	256	wait	11	0	same	256	16957	16962	16961
+G	vi_off	write	256	wait	12	0	same	256	17151	17150	17155
+G	vi_off	write	256	wait	13	0	same	256	17344	17344	17344
+G	vi_off	write	256	wait	14	0	same	256	17528	17538	17537
+G	vi_off	write	256	wait	15	0	same	256	17704	17731	17727
+G	vi_off	write	256	wait	0	4	same	256	18104	18114	18113
+G	vi_off	write	256	wait	0	16	same	256	25025	25026	25025
+G	vi_off	write	256	wait	0	64	same	256	52665	52673	52674
+G	vi_off	write	256	queued	0	0	rows	256	12939	12939	12939
+G	vi_off	write	256	wait	0	0	rows	256	15031	15040	15040
+G	vi_off	write	256	wait	0	16	rows	256	25016	25025	25025
+G	vi_off	write	1000	queued	0	0	same	256	34804	34822	34822
+G	vi_off	write	1000	wait	0	0	same	256	36928	36932	36928
+G	vi_off	write	1000	wait	8	0	same	256	38278	38269	38274
+G	vi_off	write	1000	wait	15	0	same	256	39614	39619	39615
+G	vi_off	write	1000	wait	0	4	same	256	39992	40002	40001
+G	vi_off	write	1000	wait	0	16	same	256	46900	46909	46913
+G	vi_off	write	1000	wait	0	64	same	256	74553	74557	74561
+G	vi_off	write	1000	queued	0	0	rows	256	34813	34822	34822
+G	vi_off	write	1000	wait	0	0	rows	256	36928	36928	36928
+G	vi_off	write	1000	wait	0	16	rows	256	46900	46909	46913
+G	vi_off	read	256	queued	0	4	same	256	14865	14873	14869
+G	vi_off	write	256	queued	0	4	same	256	13119	13141	13145
+G	vi_off	read	256	queued	0	16	same	256	17191	17195	17191
+G	vi_off	write	256	queued	0	16	same	256	17164	17187	17182
+G	vi_off	read	256	queued	0	64	same	256	44821	44839	44843
+G	vi_off	write	256	queued	0	64	same	256	44812	44835	44830
+# VI switch-on attempt 1: probe 108658 (off 88644)
+# VI registers after the switch-on: 00003012 00778E00 00000140 00000002 000000C6 03E52239 0000020D 00000C15 0C150C15 006C02EC 00230203 000E0204 00000200 00000400
+# VI switched on: running (attempts 1)
+G	vi_on	skip	8	queued	0	0	same	256	6382	6364	6373
+G	vi_on	skip	8	wait	0	0	same	256	6197	6193	6189
+G	vi_on	skip	8	wait	1	0	same	256	6373	6373	6369
+G	vi_on	skip	8	wait	2	0	same	256	6580	6567	6562
+G	vi_on	skip	8	wait	3	0	same	256	6751	6773	6765
+G	vi_on	skip	8	wait	4	0	same	256	6958	6963	6940
+G	vi_on	skip	8	wait	5	0	same	256	7156	7142	7138
+G	vi_on	skip	8	wait	6	0	same	256	7331	7341	7349
+G	vi_on	skip	8	wait	7	0	same	256	7525	7512	7516
+G	vi_on	skip	8	wait	8	0	same	256	7732	7719	7718
+G	vi_on	skip	8	wait	9	0	same	256	7903	7921	7917
+G	vi_on	skip	8	wait	10	0	same	256	8097	8092	8096
+G	vi_on	skip	8	wait	11	0	same	256	8299	8299	8290
+G	vi_on	skip	8	wait	12	0	same	256	8474	8497	8488
+G	vi_on	skip	8	wait	13	0	same	256	8677	8695	8668
+G	vi_on	skip	8	wait	14	0	same	256	8880	8866	8866
+G	vi_on	skip	8	wait	15	0	same	256	9051	9073	9064
+G	vi_on	skip	8	wait	0	4	same	256	9433	9447	9442
+G	vi_on	skip	8	queued	0	4	same	256	9654	9640	9649
+G	vi_on	skip	8	wait	0	16	same	256	16372	16367	16372
+G	vi_on	skip	8	queued	0	16	same	256	16561	16538	16543
+G	vi_on	skip	8	wait	0	64	same	256	44006	44025	44011
+G	vi_on	skip	8	queued	0	64	same	256	44191	44191	44195
+G	vi_on	read	8	queued	0	0	same	256	8884	8879	8884
+G	vi_on	read	8	wait	0	0	same	256	11561	11571	11575
+G	vi_on	read	8	wait	8	0	same	256	12907	12925	12898
+G	vi_on	read	8	wait	15	0	same	256	14248	14248	14248
+G	vi_on	read	8	wait	0	4	same	256	14639	14653	14653
+G	vi_on	read	8	wait	0	16	same	256	21547	21556	21542
+G	vi_on	read	8	wait	0	64	same	256	49204	49199	49200
+G	vi_on	read	64	queued	0	0	same	256	10621	10639	10635
+G	vi_on	read	64	wait	0	0	same	256	12714	12727	12727
+G	vi_on	read	64	wait	1	0	same	256	12736	12731	12727
+G	vi_on	read	64	wait	2	0	same	256	12929	12930	12925
+G	vi_on	read	64	wait	3	0	same	256	13105	13100	13105
+G	vi_on	read	64	wait	4	0	same	256	13290	13303	13303
+G	vi_on	read	64	wait	5	0	same	256	13510	13497	13501
+G	vi_on	read	64	wait	6	0	same	256	13676	13681	13677
+G	vi_on	read	64	wait	7	0	same	256	13883	13879	13879
+G	vi_on	read	64	wait	8	0	same	256	14077	14077	14077
+G	vi_on	read	64	wait	9	0	same	256	14248	14252	14257
+G	vi_on	read	64	wait	10	0	same	256	14451	14455	14455
+G	vi_on	read	64	wait	11	0	same	256	14653	14653	14653
+G	vi_on	read	64	wait	12	0	same	256	14828	14829	14855
+G	vi_on	read	64	wait	13	0	same	256	15026	15031	15022
+G	vi_on	read	64	wait	14	0	same	256	15233	15229	15229
+G	vi_on	read	64	wait	15	0	same	256	15427	15431	15427
+G	vi_on	read	64	wait	0	4	same	256	15787	15814	15796
+G	vi_on	read	64	wait	0	16	same	256	22699	22704	22703
+G	vi_on	read	64	wait	0	64	same	256	50360	50356	50343
+G	vi_on	read	64	queued	0	0	rows	256	10634	10634	10634
+G	vi_on	read	64	wait	0	0	rows	256	12731	12727	12732
+G	vi_on	read	64	wait	0	16	rows	256	22721	22726	22695
+G	vi_on	read	256	queued	0	0	same	256	16957	16966	16962
+G	vi_on	read	256	wait	0	0	same	256	19648	19648	19621
+G	vi_on	read	256	wait	1	0	same	256	19648	19621	19630
+G	vi_on	read	256	wait	2	0	same	256	19837	19823	19824
+G	vi_on	read	256	wait	3	0	same	256	20008	20035	20017
+G	vi_on	read	256	wait	4	0	same	256	20210	20197	20202
+G	vi_on	read	256	wait	5	0	same	256	20417	20391	20408
+G	vi_on	read	256	wait	6	0	same	256	20611	20598	20597
+G	vi_on	read	256	wait	7	0	same	256	20791	20773	20773
+G	vi_on	read	256	wait	8	0	same	256	20994	20966	20976
+G	vi_on	read	256	wait	9	0	same	256	21160	21183	21173
+G	vi_on	read	256	wait	10	0	same	256	21362	21372	21349
+G	vi_on	read	256	wait	11	0	same	256	21561	21551	21547
+G	vi_on	read	256	wait	12	0	same	256	21736	21759	21740
+G	vi_on	read	256	wait	13	0	same	256	21943	21952	21948
+G	vi_on	read	256	wait	14	0	same	256	22136	22123	22123
+G	vi_on	read	256	wait	15	0	same	256	22326	22325	22321
+G	vi_on	read	256	wait	0	4	same	256	22722	22694	22699
+G	vi_on	read	256	wait	0	16	same	256	29625	29624	29625
+G	vi_on	read	256	wait	0	64	same	256	57250	57259	57272
+G	vi_on	read	256	queued	0	0	rows	256	16961	16961	16957
+G	vi_on	read	256	wait	0	0	rows	256	19626	19626	19621
+G	vi_on	read	256	wait	0	16	rows	256	29607	29629	29624
+G	vi_on	read	1000	queued	0	0	same	256	41145	41167	41158
+G	vi_on	read	1000	wait	0	0	same	256	43840	43822	43826
+G	vi_on	read	1000	wait	8	0	same	256	45190	45172	45176
+G	vi_on	read	1000	wait	15	0	same	256	46509	46504	46531
+G	vi_on	read	1000	wait	0	4	same	256	46896	46900	46904
+G	vi_on	read	1000	wait	0	16	same	256	53826	53825	53830
+G	vi_on	read	1000	wait	0	64	same	256	81456	81451	81455
+G	vi_on	read	1000	queued	0	0	rows	256	41149	41163	41163
+G	vi_on	read	1000	wait	0	0	rows	256	43831	43827	43827
+G	vi_on	read	1000	wait	0	16	rows	256	53826	53830	53821
+G	vi_on	write	8	queued	0	0	same	256	7174	7156	7165
+G	vi_on	write	8	wait	0	0	same	256	9271	9275	9280
+G	vi_on	write	8	wait	8	0	same	256	10621	10626	10630
+G	vi_on	write	8	wait	15	0	same	256	11957	11944	11962
+G	vi_on	write	8	wait	0	4	same	256	12336	12326	12331
+G	vi_on	write	8	wait	0	16	same	256	19243	19252	19257
+G	vi_on	write	8	wait	0	64	same	256	46909	46900	46904
+G	vi_on	write	64	queued	0	0	same	256	8326	8308	8317
+G	vi_on	write	64	wait	0	0	same	256	10428	10427	10423
+G	vi_on	write	64	wait	8	0	same	256	11750	11755	11755
+G	vi_on	write	64	wait	15	0	same	256	13105	13105	13105
+G	vi_on	write	64	wait	0	4	same	256	13488	13505	13501
+G	vi_on	write	64	wait	0	16	same	256	20409	20404	20404
+G	vi_on	write	64	wait	0	64	same	256	48057	48056	48048
+G	vi_on	write	64	queued	0	0	rows	256	8331	8313	8308
+G	vi_on	write	64	wait	0	0	rows	256	10419	10428	10428
+G	vi_on	write	64	wait	0	16	rows	256	20417	20404	20404
+G	vi_on	write	256	queued	0	0	same	256	14653	14657	14662
+G	vi_on	write	256	wait	0	0	same	256	17339	17322	17330
+G	vi_on	write	256	wait	1	0	same	256	17348	17322	17330
+G	vi_on	write	256	wait	2	0	same	256	17511	17528	17529
+G	vi_on	write	256	wait	3	0	same	256	17704	17727	17731
+G	vi_on	write	256	wait	4	0	same	256	17911	17902	17907
+G	vi_on	write	256	wait	5	0	same	256	18109	18105	18104
+G	vi_on	write	256	wait	6	0	same	256	18280	18311	18303
+G	vi_on	write	256	wait	7	0	same	256	18478	18478	18478
+G	vi_on	write	256	wait	8	0	same	256	18663	18680	18681
+G	vi_on	write	256	wait	9	0	same	256	18870	18883	18878
+G	vi_on	write	256	wait	10	0	same	256	19054	19077	19049
+G	vi_on	write	256	wait	11	0	same	256	19252	19257	19243
+G	vi_on	write	256	wait	12	0	same	256	19459	19450	19454
+G	vi_on	write	256	wait	13	0	same	256	19630	19630	19625
+G	vi_on	write	256	wait	14	0	same	256	19828	19828	19828
+G	vi_on	write	256	wait	15	0	same	256	20008	20031	20030
+G	vi_on	write	256	wait	0	4	same	256	20417	20404	20395
+G	vi_on	write	256	wait	0	16	same	256	27307	27307	27334
+G	vi_on	write	256	wait	0	64	same	256	54960	54955	54950
+G	vi_on	write	256	queued	0	0	rows	256	14649	14662	14662
+G	vi_on	write	256	wait	0	0	rows	256	17349	17322	17326
+G	vi_on	write	256	wait	0	16	rows	256	27325	27303	27330
+G	vi_on	write	1000	queued	0	0	same	256	39435	39439	39439
+G	vi_on	write	1000	wait	0	0	same	256	41527	41527	41527
+G	vi_on	write	1000	wait	8	0	same	256	42877	42877	42877
+G	vi_on	write	1000	wait	15	0	same	256	44204	44205	44204
+G	vi_on	write	1000	wait	0	4	same	256	44609	44596	44614
+G	vi_on	write	1000	wait	0	16	same	256	51503	51504	51503
+G	vi_on	write	1000	wait	0	64	same	256	79160	79152	79156
+G	vi_on	write	1000	queued	0	0	rows	256	39425	39439	39430
+G	vi_on	write	1000	wait	0	0	rows	256	41540	41527	41532
+G	vi_on	write	1000	wait	0	16	rows	256	51517	51495	51504
+G	vi_on	read	256	queued	0	4	same	256	17151	17173	17164
+G	vi_on	write	256	queued	0	4	same	256	14851	14878	14869
+G	vi_on	read	256	queued	0	16	same	256	17173	17191	17186
+G	vi_on	write	256	queued	0	16	same	256	17178	17186	17178
+G	vi_on	read	256	queued	0	64	same	256	44825	44839	44839
+G	vi_on	write	256	queued	0	64	same	256	44834	44830	44835
+# bar_s1716: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 0030EA60/7128 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FE988 vi_ctrl 00003012 origin 001DAA80 width 320
+# start bar_s1716 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	0	246729	536395	536734	1	715903	27285	5308808	000000AA	105661	1	0	0	0	103238	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	0	27285	59590
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	1	246472	536388	536645	1	715591	27321	5308808	000000AA	103605	1	0	0	0	103237	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	1	27321	59593
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	2	246472	536388	536644	1	715591	27321	5308808	000000AA	103559	1	0	0	0	103238	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	2	27321	59593
+# bar_s1727: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/6832 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FF5E8 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1727 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	0	236483	450454	450710	1	601013	26204	5307392	000000AA	103970	1	0	0	0	103238	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	0	26204	50041
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	1	236446	450447	450704	1	601003	26207	5307392	000000AA	103558	1	0	0	0	103238	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	1	26207	50044
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	2	236464	450447	450704	1	601003	26209	5307392	000000AA	103558	1	0	0	0	103237	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	2	26209	50044
+# bar_s1745: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/8480 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FEFB8 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1745 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	0	338679	613930	614186	1	818981	37557	5329752	000000AA	103970	1	0	0	0	103238	3012	200280	188	44
+L	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	0	37557	68205
+T	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	1	338640	613923	614179	1	818971	37562	5329752	000000AA	103559	1	0	0	0	103238	3012	200280	188	44
+L	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	1	37562	68208
+T	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	2	338641	613923	614179	1	818971	37562	5329752	000000AA	103559	1	0	0	0	103238	3012	200280	188	44
+L	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	2	37562	68208
+# bar_s1767: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/7456 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FF538 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1767 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	0	395722	1179391	1179648	1	1572929	43895	5413488	000000AA	103970	1	0	0	0	103237	3012	200280	188	44
+L	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	0	43895	131034
+T	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	1	395683	1179384	1179641	1	1572919	43900	5413488	000000AA	103558	1	0	0	0	103237	3012	200280	188	44
+L	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	1	43900	131037
+T	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	2	395691	1179384	1179640	1	1572919	43902	5413488	000000AA	103559	1	0	0	0	103238	3012	200280	188	44
+L	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	2	43902	131037
+# bar_s1772: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 0030EA60/7496 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FE408 vi_ctrl 00003012 origin 001DAA80 width 320
+# start bar_s1772 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	0	411470	1180885	1181141	1	1574921	45647	5417832	000000AA	103970	1	0	0	0	103238	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	0	45647	131200
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	1	411451	1180878	1181135	1	1574911	45652	5417832	000000AA	103558	1	0	0	0	103237	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	1	45652	131203
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	2	411450	1180878	1181134	1	1574911	45653	5417832	000000AA	103602	1	0	0	0	103238	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	2	45653	131203
+# bar_s1905: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/7472 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FF7A8 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1905 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	0	275138	653521	653777	1	871769	30499	5321592	000000AA	104292	1	0	0	0	103238	3012	200280	188	44
+L	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	0	30499	72604
+T	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	1	275101	653514	653771	1	871759	30502	5321592	000000AA	103634	1	0	0	0	103237	3012	200280	188	44
+L	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	1	30502	72607
+T	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	2	275118	653514	653770	1	871759	30504	5321592	000000AA	103767	1	0	0	0	103238	3012	200280	188	44
+L	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	2	30504	72607

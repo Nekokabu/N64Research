@@ -1,0 +1,327 @@
+From 3784c2a9f545890de655ce31fd772a68519caac0 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Mon, 23 Nov 2026 08:45:39 +0900
+Subject: [PATCH 41/77] n64: instruction cache misses behind a branch inside a
+ recompiled block, the load interlock, sd as a store, exceptions, cache
+ operations, uncached accesses (cpu_timing v20, v22)
+
+cpu_timing v20 and v22 (NTSC console, RCP idle): 151 generated loops of four
+instructions, timed with the COP0 count; a syscall and an SP interrupt through
+libdragon's exception handler; syscall, break and an SP interrupt into a handler
+of our own at the exception vector; SP DMA transfers started by the CPU.
+
+The recompiler lost instruction cache misses. It checks a line's tag at the first
+instruction of a block and at the first instruction of a line. A branch inside the
+block that lands in the middle of a line passes neither, so a line that was not in
+the cache (or had been evicted by a line of the same index) ran without a fill and
+stayed out of the cache. The interpreter checks at every fetch. libdragon's syscall
+path with warm caches takes three instruction cache fills a call (lines of the same
+index evict each other): the interpreter charged three, the recompiler one or two.
+The check is now also emitted at every branch target inside a block.
+
+CPU cycles a round beyond four nops, console (model before):
+
+  lw t2 x4, ld, lb, lh, lwu, lwc1 f2, ldc1 f2 x4      3.0   (0)
+  lw t2; lw t3 / ld t2; ld t3 / ldc1 f2; ldc1 f4      0.0   (0)
+  lw t2; lw t3, 0(t2)                                 2.0   (2.0)
+  lw t2; addiu t2, zero, 5                            2.0   (0)
+  lw t2; beq t2, t2 / bne t2, t2                      1.0   (0)
+  lwl; lwr, ldl; ldr                                  3.0   (0)
+  sd x4 / sd; ld x2                                   3.0 / 2.0   (0 / 0)
+  syscall or break into five instructions and eret    4.0 more than the model
+  cache Hit_Write_Back_D, clean / Hit_Invalidate_I    4.0 / 5.0   (3.0 / 3.0)
+  sw; nop; cache Hit_Write_Back_D (written back)      14.1  (7.0)
+  cache Fill_I                                        44.4  (48.5)
+  lw from uncached RDRAM / two, 2 KiB apart           32.5 / 81.0   (31.0 / 62.0)
+  four sw to uncached RDRAM, in a row / 2 KiB apart   59.8 / 102.3  (56.9 / 56.9)
+  uncached sw; uncached lw                            44.6  (46.0)
+  lw MI_INTR / lw SP_STATUS, DPC, VI, AI, PI, RI, SI  11.0 / 21.5   (10.0 / 22.0)
+  sw SP_STATUS x4 / sw MI_MASK x4                     34.9 / 5.0    (32.9 / 3.0)
+  sw SP_STATUS; lw SP_STATUS                          26.0  (30.5)
+
+- The interlock behind a load (or mfc0) compares the next instruction's rs and rt
+  fields with the register loaded, whether that instruction reads the field or
+  writes it, a branch included; an FPU load against the next FPU load's register.
+  A load behind a load of another register costs nothing.
+- sd was missing from the stores of hazardCycles(): runs of sd, which is how an
+  operating system saves a context, were charged one cycle each instead of two.
+- An exception costs 2 cycles and eret 2 (4 together measured; the split is not).
+- A data cache operation takes 5 cycles, an instruction cache operation 6, Fill_I
+  the fill and 2; one that writes a dirty line back waits until it has left.
+- An uncached RDRAM read takes 33.5 cycles in the row the CPU used last in that
+  megabyte, 41.5 in another; an uncached word written 16.5 / 27 on the bus; an SP
+  register write 10.5, an MI register write 3; an MI register read 12, any other
+  RCP register read 22.5. A read behind a posted write may start 4.5 cycles before
+  the write is over.
+- SP DMA transfers the CPU starts are left as they were. Polled from the CPU the
+  console takes (ticks of Count) 33 / 47 for 64 bytes read (the RDRAM row decides),
+  60 / 61 for 208, 144 / 148 for 1024, 33 for 64 written, the same in every run;
+  the model's values move by one poll with the phase of the loop (208 bytes: 31
+  to 58). A start latency of 14 to 23 cycles added for the CPU did not reproduce
+  the console's pattern, so none is added.
+
+The model against the console: v20's 88 loops within 0.3 cycles 63 -> 81, rms
+2.51 -> 0.27; v22's 60 loops (without the interrupt and the cartridge read) rms
+0.90 (left: a DMEM read +6.0, two uncached reads 256 bytes apart -2.2). The
+syscall round trip through libdragon (every register saved and restored), console
+| model: caches warm 580 | 578 cycles (before 447), caches empty 3796 | 3816
+(3740).
+Not compared: the SP interrupt into our own handler (console 15.1 cycles a round,
+model 20.0: on the console not every round's interrupt can have been taken, the
+handler did not count them); a cartridge ROM read (213.5 | 271.5).
+
+Beetle Adventure Racing, stretches of operating-system code between logged
+events, model - console (before): VI interrupt to yield request -0.6% (-8.8%), VI
+interrupt to audio done -0.3% (-4.5%), audio done to task load +5.0% (-12.5%),
+task load to go +2.5% (-10.8%).
+
+Games (harness; console in brackets): Beetle Adventure Racing intro 228 / 319
+frames (231 / 325; before 245 / 328), every block of 60 VI of the first scene
+within 2 frames of the console's; Donkey Kong 64 deltas 11 / 368 / 40, VI in all
++0.9% (9 / 385 / 25; before 19 / 380 / 23, -1.6%); MGC 2011 "@" -4 VI (-11),
+parts -0.3 / -0.1 / +0.2 / -0.3 / +0.8%.
+---
+ ares/n64/cpu/cpu.cpp             | 36 +++++++++++++++++---------------
+ ares/n64/cpu/cpu.hpp             | 24 ++++++++++++++-------
+ ares/n64/cpu/exceptions.cpp      |  1 +
+ ares/n64/cpu/interpreter-ipu.cpp | 10 +++++----
+ ares/n64/cpu/interpreter-scc.cpp |  1 +
+ ares/n64/cpu/memory.cpp          |  4 ++--
+ ares/n64/cpu/recompiler.cpp      |  5 ++++-
+ ares/n64/memory/io.hpp           |  4 ++--
+ ares/n64/mi/mi.cpp               |  2 +-
+ 9 files changed, 53 insertions(+), 34 deletions(-)
+
+diff --git a/ares/n64/cpu/cpu.cpp b/ares/n64/cpu/cpu.cpp
+index a5ac5a1f..fff6b91e 100644
+--- a/ares/n64/cpu/cpu.cpp
++++ b/ares/n64/cpu/cpu.cpp
+@@ -233,28 +233,30 @@ auto CPU::fpuLatency(u32 instruction) const -> u32 {
+ auto CPU::hazardCycles(u32 instruction, u32 next) -> u32 {
+   auto op = instruction >> 26;
+   auto isLoad = [](u32 o) { return (o >= 0x20 && o <= 0x27) || o == 0x37 || o == 0x1a || o == 0x1b || o == 0x30 || o == 0x34 || o == 0x31 || o == 0x35; };
+-  auto isStore = [](u32 o) { return (o >= 0x28 && o <= 0x2f) || o == 0x38 || o == 0x3c || o == 0x39 || o == 0x3d; };
++  auto isStore = [](u32 o) { return (o >= 0x28 && o <= 0x2f) || o == 0x38 || o == 0x3c || o == 0x39 || o == 0x3d || o == 0x3f; };
+   u32 cycles = 0;
+   bool mfc0 = op == 0x10 && (instruction >> 21 & 31) <= 1;  //MFC0/DMFC0: as a load (cpu_timing v19: Count, Status, Cause alike)
+   if(op == 0x10 && ((instruction >> 21 & 31) == 4 || (instruction >> 21 & 31) == 5)) cycles += 1;  //MTC0/DMTC0 cost 2
+   if(!next) return cycles;
+   auto nop = next >> 26;
+-  if(isStore(op) && (isLoad(nop) || isStore(nop) || nop == 0x2f)) return cycles + 1;  //the store occupies the data cache for one more cycle
++  if(isStore(op) && (isLoad(nop) || isStore(nop))) return cycles + 1;  //the store occupies the data cache for one more cycle
+   if(!isLoad(op) && !mfc0) return cycles;
+-  if(op == 0x31 || op == 0x35) return cycles;  //LWC1/LDC1: handled by the FPU scoreboard
+-  u32 rt = instruction >> 16 & 31;
++  //The interlock behind a load (or mfc0) compares the next instruction's rs and rt fields with the register
++  //loaded, whether that instruction reads the field or writes it (cpu_timing v20 / v22): lw t2; lw t2 and
++  //lw t2; addiu t2, zero, 5 and lw t2; beq t2, ... cost one cycle as lw t2; addu t3, t2, t2 does; lw t2; lw t3
++  //costs nothing. An FPU load is compared with the next FPU load's register only (the FPU scoreboard has the rest).
++  u32 rt = instruction >> 16 & 31, nrs = next >> 21 & 31, nrt = next >> 16 & 31;
++  if(op == 0x31 || op == 0x35) return cycles + ((nop == 0x31 || nop == 0x35) && nrt == rt ? 1 : 0);
+   if(rt == 0) return cycles;
+-  u32 nrs = next >> 21 & 31, nrt = next >> 16 & 31;
+-  bool readsRs = !(nop == 0x02 || nop == 0x03 || nop == 0x0f || nop == 0x10 || nop == 0x11 || nop == 0x12);
+-  bool readsRt = nop == 0x00 || isStore(nop) || (nop == 0x10 && (nrs == 4 || nrs == 5)) || (nop == 0x11 && (nrs == 4 || nrs == 5 || nrs == 6));
+-  if(nop == 0x00) {  //SPECIAL: JR/JALR and SLL/SRL/SRA (rs field is the shift amount) read differently
++  if(nop == 0x02 || nop == 0x03) return cycles;  //j, jal: no register fields
++  if(nop == 0x00) {
+     u32 fn = next & 0x3f;
+     if(fn == 0x08 || fn == 0x09) return cycles;  //measured: lw ra; jr ra costs nothing extra
+-    if(fn <= 0x03) readsRs = false;
++    return cycles + ((fn > 0x03 && nrs == rt) || nrt == rt ? 1 : 0);  //SLL/SRL/SRA: the rs field is not a register
+   }
+-  if(nop == 0x01 || nop == 0x04 || nop == 0x05 || nop == 0x14 || nop == 0x15 || nop == 0x06 || nop == 0x07 || nop == 0x16 || nop == 0x17) return cycles;  //branches
+-  if((readsRs && nrs == rt) || (readsRt && nrt == rt)) cycles += 1;
+-  return cycles;
++  if(nop == 0x10 || nop == 0x11 || nop == 0x12) return cycles + ((nrs == 4 || nrs == 5 || nrs == 6) && nrt == rt ? 1 : 0);  //mtc0, mtc1, ctc1 of the register
++  if(nop == 0x01 || nop == 0x2f) return cycles + (nrs == rt ? 1 : 0);  //regimm branches, cache: the rt field is not a register
++  return cycles + (nrs == rt || nrt == rt ? 1 : 0);
+ }
+ 
+ auto CPU::icacheBusyStall(u32 paddr) -> u32 {
+@@ -281,13 +283,13 @@ auto CPU::postWrite(u32 paddr) -> void {
+     step((u32)(wbDone[wbHead] - now)); now = busNow();
+     wbHead = wbHead + 1 & 3; wbCount--;
+   }
+-  u32 cycles;
++  u32 clocks;
+   if(paddr < 0x03f0'0000) { busRowUse(paddr); viStallCycles = ViStallUncached; }
+-  if(paddr < 0x03f0'0000) cycles = UncachedWriteCycles + rdpBusyStall(UncachedWriteStall, rdp.timing.contendCpuU, RDP::CpuUncachedWrite);
+-  else if((paddr & 0xfff0'0000) == 0x0430'0000) cycles = MiWriteCycles;
+-  else cycles = RcpWriteCycles;
++  if(paddr < 0x03f0'0000) clocks = UncachedWriteClocks[busSame] + rdpBusyStall(UncachedWriteStall, rdp.timing.contendCpuU, RDP::CpuUncachedWrite) * 2;
++  else if((paddr & 0xfff0'0000) == 0x0430'0000) clocks = MiWriteClocks;
++  else clocks = RcpWriteClocks;
+   s64 start = busFreeAt > now ? busFreeAt : now;
+-  s64 done = start + cycles * 2;
++  s64 done = start + clocks;
+   wbDone[wbHead + wbCount & 3] = done; wbCount++;
+   busFreeAt = done;
+ }
+diff --git a/ares/n64/cpu/cpu.hpp b/ares/n64/cpu/cpu.hpp
+index 23e0e54f..0320efef 100644
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -98,7 +98,14 @@ struct CPU : Thread {
+   //CPU pays 'WriteBufferCycles' for that (cpu_timing v19: 3 more than a clean store miss when the
+   //next miss comes 48 cycles later).
+   enum : u32 { WriteBufferCycles = 3, WriteBufferEntries = 4 };
+-  enum : u32 { UncachedWriteCycles = 16, RcpWriteCycles = 10, MiWriteCycles = 2, BusTurnaroundCycles = 9 };
++  //cpu_timing v20 / v22, clocks (half cycles): an uncached RDRAM word occupies the bus for 16.5 cycles in the row the
++  //CPU used last in that megabyte, 27 in another ([0]); an SP register write 10.5, an MI register write 3. An
++  //uncached or register read behind such a write may start 4.5 cycles before the next write could.
++  static constexpr u32 UncachedWriteClocks[2] = {54, 33};
++  enum : u32 { RcpWriteClocks = 21, MiWriteClocks = 6, BusTurnaroundCycles = 9, ReadBehindWriteClocks = 9 };
++  //an exception and the eret that ends it cost 4 cycles together (cpu_timing v22: syscall and break into a handler
++  //of five instructions; how they divide is not measured)
++  enum : u32 { ExceptionCycles = 2, EretCycles = 2 };
+   enum : u32 { UncachedWriteStall = 15 };  //while the RDP draws (rdp_timing v17: 33 cycles per uncached write)
+   s64 clockEpoch = 0;          //Thread::clock is reset at every synchronize(); epoch + clock is monotonic
+   s64 busFreeAt = 0;           //when the last posted write leaves the bus
+@@ -107,6 +114,7 @@ struct CPU : Thread {
+   bool wbPending = false;      //a dirty line waits to be written back after the fill that evicted it
+   auto busNow() const -> s64 { return clockEpoch + Thread::clock; }
+   auto busWait() -> void { s64 now = busNow(); if(busFreeAt > now) step((u32)(busFreeAt - now)); wbCount = 0; }
++  auto busWaitRead() -> void { s64 now = busNow(), until = busFreeAt - ReadBehindWriteClocks; if(until > now) step((u32)(until - now)); wbCount = 0; }
+   auto busWaitFill() -> void {
+     s64 now = busNow(), until = busFreeAt + BusTurnaroundCycles * 2;
+     if(busFreeAt > now - BusTurnaroundCycles * 2 && until > now) step((u32)(until - now));
+@@ -114,8 +122,10 @@ struct CPU : Thread {
+   }
+   auto postWrite(u32 paddr) -> void;
+   auto postWriteBack() -> void;
+-  //an uncached RDRAM read stalls the pipeline for 32 cycles in all (cpu_timing v14; nemu64-test agrees)
+-  enum : u32 { UncachedReadCycles = 31, UncachedReadStall = 2 };  //the stall: while the RDP draws (task_timing v29)
++  //an uncached RDRAM read stalls the pipeline for 33.5 cycles in all in the row the CPU used last in that
++  //megabyte, for 41.5 in another row (cpu_timing v20 / v22; clocks beyond the instruction's own cycle)
++  static constexpr u32 UncachedReadClocks[2] = {81, 65};
++  enum : u32 { UncachedReadStall = 2 };  //the stall: while the RDP draws (task_timing v29)
+   //FPU costs measured with cpu_timing v11/v14/v18. With ordinary operands add/sub (single and
+   //double) issue in 3 cycles, mul.s in 5, mul.d in 8, div.s and sqrt.s in 29, div.d and sqrt.d in
+   //58, conversions in 5, compares in 1; a dependent instruction waits one more cycle (v18). The
+@@ -125,10 +135,10 @@ struct CPU : Thread {
+   //are not charged by the interpreter.
+   auto fpuCycles(u32 issue) const -> u32 { return (issue - 1) * 2; }
+   auto fpuLatency(u32 instruction) const -> u32;
+-  //pipeline hazards measured with cpu_timing v11/v14/v19: a load or an mfc0 followed by an
+-  //instruction that uses its result costs 1 more cycle, a store followed by another memory
+-  //instruction 1 more, mtc0 1 more; a likely branch that is not taken still spends the cycle of
+-  //the nullified delay slot
++  //pipeline hazards measured with cpu_timing v11/v14/v19/v20/v22: a load or an mfc0 followed by an
++  //instruction whose rs or rt field is the register loaded costs 1 more cycle, a store followed
++  //by a load or a store 1 more, mtc0 1 more; a likely branch that is not taken still spends the
++  //cycle of the nullified delay slot
+   auto hazardCycles(u32 instruction, u32 next) -> u32;
+ 
+   auto power(bool reset) -> void;
+diff --git a/ares/n64/cpu/exceptions.cpp b/ares/n64/cpu/exceptions.cpp
+index 870e7d42..94410d18 100644
+--- a/ares/n64/cpu/exceptions.cpp
++++ b/ares/n64/cpu/exceptions.cpp
+@@ -1,4 +1,5 @@
+ auto CPU::Exception::trigger(u32 code, u32 coprocessor, bool tlbMiss) -> void {
++  self.step(CPU::ExceptionCycles * 2);
+   self.debugger.exception(code);
+   if (code != 0) {  //ignore interrupt exceptions
+     reportGDBException(code, self.ipu.pc); 
+diff --git a/ares/n64/cpu/interpreter-ipu.cpp b/ares/n64/cpu/interpreter-ipu.cpp
+index 4702eaa4..0c298e92 100644
+--- a/ares/n64/cpu/interpreter-ipu.cpp
++++ b/ares/n64/cpu/interpreter-ipu.cpp
+@@ -242,10 +242,12 @@ auto CPU::CACHE(u8 operation, cr64& rs, s16 imm) -> void {
+   }
+ 
+   }
+-  //a cache operation costs 5 cycles (cpu_timing v18); a dirty line it wrote back leaves through the
+-  //write buffer once the bus is free
+-  step(3 * 2);
+-  if(wbPending) { busWait(); postWriteBack(); }
++  //a data cache operation costs 5 cycles, an instruction cache operation 6; one that writes a dirty line
++  //back waits until the line has left the bus (cpu_timing v20: sw; cache Hit_Write_Back_D costs 13.9
++  //cycles more than two nops)
++  u32 extra = operation == 0x14 ? 1 : (operation & 3) == 0 ? 5 : 4;  //Fill_I: the fill and one cycle (v22: 44.4)
++  if(wbPending) { busWait(); postWriteBack(); busWait(); extra -= WriteBufferCycles; }
++  step(extra * 2);
+ }
+ 
+ auto CPU::DADD(r64& rd, cr64& rs, cr64& rt) -> void {
+diff --git a/ares/n64/cpu/interpreter-scc.cpp b/ares/n64/cpu/interpreter-scc.cpp
+index c3d119bf..8e4e1273 100644
+--- a/ares/n64/cpu/interpreter-scc.cpp
++++ b/ares/n64/cpu/interpreter-scc.cpp
+@@ -292,6 +292,7 @@ auto CPU::ERET() -> void {
+   if(!context.kernelMode()) {
+     if(!scc.status.enable.coprocessor0) return exception.coprocessor0();
+   }
++  step(EretCycles * 2);
+   if(scc.status.errorLevel) {
+     pipeline.setPc(scc.epcError);
+     scc.status.errorLevel = 0;
+diff --git a/ares/n64/cpu/memory.cpp b/ares/n64/cpu/memory.cpp
+index 12a58a38..07b52bee 100644
+--- a/ares/n64/cpu/memory.cpp
++++ b/ares/n64/cpu/memory.cpp
+@@ -170,10 +170,10 @@ auto CPU::read(PhysAccess access) -> maybe<u64> {
+   u32 paddr = access.paddr;
+   if(context.littleEndian()) paddr = reverseEndianPaddr<Size>(paddr);
+   if(access.cache) return dcache.read<Size>(access.vaddr, paddr);
+-  busWait();  //a read waits for the writes posted before it (v14/v18)
++  busWaitRead();  //a read waits for the writes posted before it (v14/v18), less the end of the last one (v22)
+   //RDRAM: the RCP devices charge their own cost. While the RDP works the read takes longer and holds it up (task_timing v29)
+   if(paddr < 0x03f0'0000) { busRowUse(paddr); viStallCycles = ViStallUncached; }
+-  if(paddr < 0x03f0'0000) step((UncachedReadCycles + rdpBusyStall(UncachedReadStall, rdp.timing.contendCpuR, RDP::CpuUncachedRead, paddr)) * 2);
++  if(paddr < 0x03f0'0000) step(UncachedReadClocks[busSame] + rdpBusyStall(UncachedReadStall, rdp.timing.contendCpuR, RDP::CpuUncachedRead, paddr) * 2);
+   //a read of an SP, DP, VI, AI or PI register holds the RDP up for a moment; one of an MI register does not (task_timing v29)
+   if(paddr >= 0x0404'0000 && paddr < 0x0470'0000 && (paddr < 0x0430'0000 || paddr >= 0x0440'0000) && rdp.timing.enable && rdp.timing.pending && !rdp.command.freeze)
+     rdp.timingDelay(rdp.timingCpu(RDP::CpuRegisterRead, 0.0, paddr));
+diff --git a/ares/n64/cpu/recompiler.cpp b/ares/n64/cpu/recompiler.cpp
+index 2d74b406..6500d858 100644
+--- a/ares/n64/cpu/recompiler.cpp
++++ b/ares/n64/cpu/recompiler.cpp
+@@ -753,7 +753,10 @@ auto CPU::Recompiler::emit(u64 vaddr, u32 address, u64 stateKey) -> Block* {
+       }
+     }
+ 
+-    if(firstInstruction || (ii.vaddr & 0x1f) == 0) {
++    //a branch inside the block can land in the middle of a line whose check, at the line's first instruction, was
++    //never passed: check at every internal entry too, as the interpreter does at every fetch. Without it an
++    //instruction cache miss behind a forward branch was not charged and the line not filled.
++    if(firstInstruction || (ii.vaddr & 0x1f) == 0 || isInternalEntry) {
+       // Keep icache tag/coherency checks in sync with interpreter behavior.
+       flushDeferredCycles();
+       if(!self.icache.coherent(ii.vaddr, ii.address)) {
+diff --git a/ares/n64/memory/io.hpp b/ares/n64/memory/io.hpp
+index c398f9a7..de0c86f3 100644
+--- a/ares/n64/memory/io.hpp
++++ b/ares/n64/memory/io.hpp
+@@ -1,12 +1,12 @@
+ template<typename T>
+ struct RCP {  //A device which is part of RCP
+-  const u32 DefaultReadCycles = 22;  //an RCP register read stalls the CPU for 23 cycles in all (cpu_timing v14; MI: 11)
++  const u32 DefaultReadClocks = 43;  //an RCP register read stalls the CPU for 22.5 cycles in all (cpu_timing v20: SP_STATUS; MI: 12). Clocks = half cycles
+   const u32 DefaultWriteCycles = 0;  //not implemented until we implement the CPU write queue
+   u32 readCycles = 0;  //a device whose registers answer faster sets this (MI)
+ 
+   template<u32 Size>
+   auto read(u32 address, Thread& thread) -> u64 {
+-    thread.step((readCycles ? readCycles : DefaultReadCycles) * 2);
++    thread.step(readCycles ? readCycles * 2 : DefaultReadClocks);
+     if constexpr(Size == Byte) {
+       auto data = ((T*)this)->readWord(address, thread);
+       switch(address & 3) {
+diff --git a/ares/n64/mi/mi.cpp b/ares/n64/mi/mi.cpp
+index e436b07c..e6b17ae8 100644
+--- a/ares/n64/mi/mi.cpp
++++ b/ares/n64/mi/mi.cpp
+@@ -55,7 +55,7 @@ auto MI::poll() -> void {
+ }
+ 
+ auto MI::power(bool reset) -> void {
+-  readCycles = 10;  //an MI register read stalls the CPU for 11 cycles in all (cpu_timing v14, task_timing v29)
++  readCycles = 11;  //an MI register read stalls the CPU for 12 cycles in all (cpu_timing v20; v14 read 11)
+   irq = {};
+   io = {};
+ }
+-- 
+2.43.0
+

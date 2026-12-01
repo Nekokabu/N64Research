@@ -1,0 +1,96 @@
+From 8fe2b002b973493e990aa40ef5e66cda843d966b Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sat, 28 Nov 2026 01:45:29 +0900
+Subject: [PATCH 61/77] n64/rdp: a CPU cache line fill beside a triangle or a
+ rectangle costs less than the table's average (task_timing v72 to v74, v37)
+
+The RDP alone beside a loop that waits on the Cause register and touches the
+bus for the fill only (no register read near the fill). What a fill costs the
+RDP beside the whole list, clocks, console | patch 0060:
+
+  VI off (v72 / v73; g3395, g2760, f120)
+    data, the row used last    4.4  4.8  4.6 | 5.1  5.5  5.1
+    data, another row          9.1  9.2  8.7 | 9.5  9.8  9.5
+    instruction, the next line 4.6  5.2  5.2 | 5.4  5.8  5.4
+  the game's VI (v73 / v74; s1716, s1727, g3395, f120)
+    data, the row used last    7.7  7.7  7.3  7.2 | 7.9  8.3  7.7  7.5
+
+With the part beside the loads and state commands (patches 0059 / 0060, a
+quarter of the time) taken out, the charge beside the triangles and rectangles
+is 0.8 clocks high with the VI off and 0.2 to 0.5 with the game's VI. The
+table behind that charge (rdp_timing v60 to v73) was measured with loads in a
+steady rhythm.
+
+cpuDrawTrim 0.8, cpuDrawTrimVi 1.0: beside a triangle or a rectangle a fill
+costs 0.8 - 1.0 x (scale of the CPU transfers - 1) clocks less (0.4 in the
+games' mode).
+
+s1716 and s1727 came after the values were set (from the first three lists):
+7.6 and 7.9 now for the console's 7.7 and 7.7.
+
+Data not used for the values:
+  task_timing v37 (s1716, s1727, s1772; VI on; a pause of 0 to 63 or 0 to 255
+  rounds before every load), console | before | now:
+    data, row used last, RDP alone   7.5  7.8  8.1 |  8.0  8.3  8.0 |  7.6  7.9  7.6
+    the same beside the task         8.0  8.3  8.5 |  8.8  9.1  8.8 |  8.4  8.7  8.4
+    data, another row               12.8 13.2 13.5 | 13.3 13.6 13.4 | 12.9 13.2 13.0
+    instruction, the next line       7.8  8.1  8.3 |  8.1  8.4  8.4 |  7.8  8.1  8.0
+    instruction, 8 KiB on           12.7 13.2 13.5 | 13.4 13.7 13.6 | 13.0 13.3 13.2
+  The same ROM's row without pauses (a fill every 31 ticks) costs the console
+  8.7 to 9.1, as task_timing v35's rows do (8.5 to 8.9): a steady rhythm of
+  that period costs about a clock more than uneven intervals or v74's loop (a
+  fill every 38 ticks), and the model does not follow that. v35's whole lists
+  are therefore 1.3 to 2.2% short now (0.1 to 0.9% before).
+  task_timing v38, the game's own transfers replayed beside the task, t_sp /
+  t_dp: +0.3 / +0.4% before, -0.4 / -0.2% now (the row without a load +0.5 /
+  +0.8%); its rows with pauses +1.3 to +1.5% before, +1.0 to +1.3% now.
+
+Games:
+  Beetle Adventure Racing: the intro 2133 frames (2126 before, console 2165);
+    with the in-game logger 228 / 323 frames in the first two scenes (227 / 320,
+    console 231 / 325), dp -0.4 / +0.7% (+0.7 / +1.3%).
+  Donkey Kong 64: frames of 2 / 3 / 4 VI 11 / 371 / 42 (9 / 376 / 39, console
+    9 / 390 / 25), dp in the game -1.6% (-1.0%).
+  MGC 2011: the "@" frame -14 VI (-2).
+The lists measured are all Beetle Adventure Racing's. Donkey Kong 64 and MGC
+get faster than the console: their lists are to be measured the same way.
+---
+ ares/n64/rdp/rdp.hpp    | 1 +
+ ares/n64/rdp/timing.cpp | 9 ++++++++-
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index dac4a133..91806c23 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -226,6 +226,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //the lists without triangles and rectangles, the loop touching the bus for the store only: 6.9 to 7.5 clocks a
+     //round, where 6.2 for the write-back (task_timing v62, a loop that read DPC_CURRENT every round) gave 12.3 to 13.4
+     f64    cpuWriteBack = 1.4, cpuWriteBackIdle = 0.7;
++    f64    cpuDrawTrim = 0.8, cpuDrawTrimVi = 1.0;  //a fill beside a triangle or a rectangle: 0.8 clocks less with the VI off, 0.4 with the games' VI (task_timing v72 to v74)
+     f64    cpuTask = 0.6;          //a cache line transfer while the RSP runs: + 0.6 clocks (x the scale) (task_timing v30 to v35: beside the task against beside the RDP alone)
+     f64    contendCpuR = 5.9;      //an uncached CPU read of an RDRAM word (task_timing v29: 6.9 to 7.9 clocks beside a task in the 320x240 mode)
+     //added by where the transfer is, for a data fill / an instruction fill / a write-back: the megabyte of the command
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index e1009388..02c126c0 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -180,7 +180,14 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+       else if((timing.depthSeen || timing.depthLast) && megabyte == (timing.depthAddress & 0xffffff) >> 20) place = timing.cpuDepthIdle;
+       if(extra > 0.0 && vi.io.antialias < 2) extra = timing.cpuViIdle * timing.viPicture;
+     }
+-    return (base + lineSize + place + task) * scale + otherRow + extra;
++    //task_timing v72 to v74 (console): beside a triangle or a rectangle a fill costs less than the frame's average of the
++    //table says. The RDP alone beside a loop that waits on the Cause register and touches the bus for the fill only;
++    //the loss a fill beside the drawing = what the whole list loses less what the list without its triangles and
++    //rectangles loses. Model - console: VI off +0.8 clocks (three lists; data fills in the row used last and in
++    //another row, instruction fills), with the game's VI +0.2 to +0.5 (four lists). The table (rdp_timing v60 to v73)
++    //was measured with loads in a steady rhythm, which cost more than loads at uneven intervals (task_timing v37).
++    f64 trim = drawing ? max(0.0, timing.cpuDrawTrim - timing.cpuDrawTrimVi * (scale - 1.0)) : 0.0;
++    return max(0.0, (base + lineSize + place + task) * scale + otherRow + extra - trim);
+   }
+   if(kind < CpuUncachedWrite && address < 0x0080'0000) {
+     u32 megabyte = address >> 20;
+-- 
+2.43.0
+

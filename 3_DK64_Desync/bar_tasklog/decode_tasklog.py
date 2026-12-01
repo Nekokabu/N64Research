@@ -12,6 +12,7 @@ import struct, sys
 
 VI_TICKS = 781250.0
 VERSION = 1
+COUNTERS = {}          # v5: index of a DP event in the entries -> (DPC_CLOCK, DPC_BUFBUSY, DPC_PIPEBUSY, DPC_TMEM)
 EVENTS = {0: 'SW1', 1: 'SW2', 2: 'CART', 3: 'COUNTER', 4: 'SP', 5: 'SI', 6: 'AI', 7: 'VI', 8: 'PI', 9: 'DP', 10: 'CPUBRK', 11: 'SPBRK', 12: 'FAULT', 13: 'THREAD', 14: 'PRENMI'}
 
 def load(path):
@@ -23,16 +24,23 @@ def load(path):
     else:
         sys.exit('no BARL header (first bytes %s)' % d[:8].hex())
     magic, start_vi, count0, version = words[:4]
+    if version >= 3: words = words[:8192]      # v3 on: one 32 KiB buffer (the EverDrive may save a larger SRAM file: the rest is not ours)
     entries = []
     global VERSION; VERSION = version
     t = 0  # ticks since enable
-    for w in words[4:]:
+    ws = words[4:]; i = 0
+    while i < len(ws):
+        w = ws[i]; i += 1
         if w == 0: break
         delta = (w >> 16) * 16
         kind = (w >> 12) & 0xF
         payload = w & 0xFFF
         t += delta
         entries.append((t, kind, payload))
+        if version >= 5 and kind == 3 and payload >> 8 == 9:      # v5: a DP event is followed by DPC_CLOCK / BUFBUSY / PIPEBUSY / TMEM
+            c = ws[i:i + 4]
+            if len(c) == 4 and all(x >> 24 == 0xC0 + k for k, x in enumerate(c)): COUNTERS[len(entries) - 1] = tuple(x & 0xFFFFFF for x in c)
+            i += 4
     return start_vi, count0, entries
 
 def main():
@@ -52,7 +60,8 @@ def main():
     frame = None
     gfx_running = False
     last_vi_t = None
-    for t, kind, p in entries:
+    last_ctr = None
+    for ei, (t, kind, p) in enumerate(entries):
         if kind == 1:
             cur_type = p >> 8; cur_flags = p & 0xFF
             if cur_type == 1 and not (cur_flags & 1):   # fresh gfx task (not a resume of a yielded one)
@@ -85,19 +94,24 @@ def main():
                     elif not (extra & 0x08) and frame['done'] is None and not (extra & 0x04):
                         # halted without yield flags: treat as done
                         frame['done'] = t; frame['vi_at_done'] = vi_n
-            elif ev == 9 and frame and frame['dp'] is None and frame['go'] is not None:
-                frame['dp'] = t
+            elif ev == 9:
+                ctr = COUNTERS.get(ei)
+                if frame and frame['dp'] is None and frame['go'] is not None:
+                    frame['dp'] = t
+                    if ctr and last_ctr: frame['ctr'] = tuple((a - b) & 0xFFFFFF for a, b in zip(ctr, last_ctr))
+                if ctr: last_ctr = ctr
         if show_events:
             if kind == 3: s = 'EV %-7s %02x' % (EVENTS.get(p >> 8, str(p >> 8)), p & 0xFF)
             elif kind == 1: s = 'LOAD type %d flags %02x' % (p >> 8, p & 0xFF)
             elif kind == 2: s = 'GO   (%s)' % ('gfx' if cur_type == 1 else 'audio' if cur_type == 2 else cur_type)
             elif kind == 4: s = 'YIELD request'
             else: s = 'CPU idle wait ended (kind %d)' % kind
+            if ei in COUNTERS: s += '   DPC_CLOCK %d BUFBUSY %d PIPEBUSY %d TMEM %d' % COUNTERS[ei]
             print('%10.4f VI  %s' % (t / VI_TICKS, s))
     if frame: frames.append(frame)
 
     print('# %d gfx frames' % len(frames))
-    print('# frame  startVI  go->done[VI]  rsp_busy  segs  yields  dp-go   next_go-go  cpu_gap(next_go-done)  audio')
+    print('# frame  startVI  go->done[VI]  rsp_busy  segs  yields  dp-go   next_go-go  cpu_gap(next_go-done)  audio' + ('   BUFBUSY  PIPEBUSY      TMEM  [RDP clocks since the previous DP event]' if VERSION >= 5 else ''))
     rows = []
     for i, f in enumerate(frames):
         nxt = frames[i + 1]['go'] if i + 1 < len(frames) and frames[i + 1]['go'] else None
@@ -109,7 +123,7 @@ def main():
         period = (nxt - go) / VI_TICKS if nxt else float('nan')
         gap = (nxt - f['done']) / VI_TICKS if (nxt and f['done']) else float('nan')
         rows.append((i, f['start_vi'], done, busy, len(f['segments']), f['yields'], dp, period, gap, f['audio']))
-        print('%6d  %7d  %11.3f  %8.3f  %4d  %6d  %6.3f  %10.3f  %21.3f  %5d' % rows[-1])
+        print('%6d  %7d  %11.3f  %8.3f  %4d  %6d  %6.3f  %10.3f  %21.3f  %5d' % rows[-1] + ('  %8d  %8d  %8d' % f['ctr'][1:] if f.get('ctr') else ''))
     if csv:
         with open(csv, 'w') as fh:
             fh.write('frame,start_vi,go_to_done_vi,rsp_busy_vi,segments,yields,dp_vi,period_vi,cpu_gap_vi,audio_tasks\n')

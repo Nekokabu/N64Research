@@ -43,7 +43,9 @@ def main():
     def romw(ram): return struct.unpack('>I', rom[ram - 0x80000400 + 0x1000:][:4])[0]
     expect = {0x80005B8C: 0x27BDFFD8, 0x80005B90: 0xAFBF0024, 0x8000629C: 0x3C0A8003, 0x800062A0: 0x254A0C70,
               0x80005D1C: 0x0C002764, 0x80005D20: 0x24040125, 0x80007868: 0x0C002764, 0x8000786C: 0x24040400,
-              0x80000400: 0x3C088002, 0x8000042C: 0x01400008}
+              0x80000400: 0x3C088002, 0x8000042C: 0x01400008,
+              0x800064E8: 0x3C018002, 0x800064EC: 0xAC22F340, 0x80006644: 0x00000000, 0x80006648: 0x00000000,
+              0x80004024: 0x0C002838, 0x8000A0E0: 0x3C088000}   # v6: __osDispatchThread, its eret, osWritebackDCacheAll
     for a, v in expect.items():
         if romw(a) != v: sys.exit('unexpected code at %08X: %08X (another revision of the game?)' % (a, romw(a)))
     # entry stub: copy the 4 KiB logger from ROM 0xFF0000 (inside the ROM's 0xFF padding) to RDRAM 0x700000 with

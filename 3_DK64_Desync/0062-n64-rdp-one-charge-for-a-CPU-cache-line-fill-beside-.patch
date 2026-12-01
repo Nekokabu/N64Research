@@ -1,0 +1,95 @@
+From 9e9f978609d509a464fd7f63bc600fad770ead0c Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sat, 28 Nov 2026 02:55:44 +0900
+Subject: [PATCH 62/77] n64/rdp: one charge for a CPU cache line fill beside
+ any triangle or rectangle (task_timing v75)
+
+task_timing v75: v72's measurement (the RDP alone beside a loop that waits on
+the Cause register and touches the bus for the fill only; the list as it is
+and with every triangle and rectangle turned into No_Op words) on four
+Donkey Kong 64 lists. What a data fill costs the RDP beside the whole list,
+clocks, console | patch 0061:
+
+  VI off, the row used last    4.5  4.3  4.5  4.5 |  4.0  3.9  4.0  4.1
+  VI off, another row          8.7  8.4  8.9  8.7 |  8.4  8.3  8.4  8.5
+  the game's VI, row used last 7.3  7.3  7.0  7.5 |  6.2  6.2  6.2  6.5
+  the game's VI, another row  12.7 12.3 12.5 12.7 | 11.5 11.5 11.4 11.7
+
+With the game's VI the console's Donkey Kong 64 lists lose as much to a fill
+as its Beetle Adventure Racing lists (7.2 to 7.7, task_timing v73 / v74); the
+model had them a clock lower. The charge beside drawing was the frame's
+average of a table by kind of span (rdp_timing v60 to v73, loads in a steady
+rhythm), which is lower for Donkey Kong 64's one-cycle frames.
+
+The part beside the drawing alone (whole list less the part beside the loads
+and state commands, a quarter of the time), the game's VI: Beetle Adventure
+Racing 8.0, 8.4, 7.8, 7.7, Donkey Kong 64 8.0, 8.0, 7.7, 8.4.
+
+cpuDrawBase 6.2 takes the place of the frame's average for fills (an
+instruction line; a data line cpuLineSize less; then cpuDrawTrim as before).
+Write-backs and uncached writes keep the average.
+
+The same rows now, eight lists:
+  Donkey Kong 64, VI off 4.8 (console 4.3 to 4.5), the game's VI 7.1 to 7.4
+    (7.0 to 7.5), another row 12.4 to 12.7 (12.3 to 12.7)
+  Beetle Adventure Racing, the game's VI: s1716 7.5 (7.7), s1727 7.4 (7.7),
+    g3395 7.5 (7.3 / 7.4), f120 7.3 (7.2); VI off 4.9 (4.4 to 4.8)
+
+Data not used for the value, console | before | now:
+  task_timing v37 (loads at uneven intervals; s1716, s1727, s1772; VI on)
+    data, row used last   7.5  7.8  8.1 |  7.6  7.9  7.6 |  7.5  7.5  7.5
+    data, another row    12.8 13.2 13.5 | 12.9 13.2 13.0 | 12.8 12.8 12.9
+    instruction, next     7.8  8.1  8.3 |  7.8  8.1  8.0 |  7.7  7.6  7.9
+  (s1727 and s1772 are 0.4 to 0.6 short now)
+  task_timing v38, the game's own transfers replayed beside the task, t_sp /
+    t_dp: -0.4 / -0.2% before, -1.0 / -0.8% now (the row without a load +0.5 /
+    +0.8%); its rows with pauses +1.0 to +1.3% before, +0.8 to +1.0% now.
+
+Games, before | now | console:
+  Donkey Kong 64: dp in the game -1.6% | 0.0%; RSP time +2.7% | +1.7%;
+    frames of 2 / 3 / 4 VI 11 / 371 / 42 | 5 / 382 / 38 | 9 / 391 / 25
+  MGC 2011: the "@" frame -14 VI | -2 VI; start of part 4 -1 VI
+  Beetle Adventure Racing: intro 2133 | 2127 | 2165 frames; in the game dp of
+    the first scene -0.4% | -0.1%, of the second +0.7% | +1.7%.
+The second scene of Beetle Adventure Racing gets worse. The table had its
+lists lower than the others; no list of that scene has been measured this
+way yet.
+---
+ ares/n64/rdp/rdp.hpp    | 1 +
+ ares/n64/rdp/timing.cpp | 8 +++++++-
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 91806c23..348dc7c2 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -227,6 +227,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //round, where 6.2 for the write-back (task_timing v62, a loop that read DPC_CURRENT every round) gave 12.3 to 13.4
+     f64    cpuWriteBack = 1.4, cpuWriteBackIdle = 0.7;
+     f64    cpuDrawTrim = 0.8, cpuDrawTrimVi = 1.0;  //a fill beside a triangle or a rectangle: 0.8 clocks less with the VI off, 0.4 with the games' VI (task_timing v72 to v74)
++    f64    cpuDrawBase = 6.2;  //an instruction line fill beside a triangle or a rectangle, before the trim above; a data line cpuLineSize less (task_timing v75)
+     f64    cpuTask = 0.6;          //a cache line transfer while the RSP runs: + 0.6 clocks (x the scale) (task_timing v30 to v35: beside the task against beside the RDP alone)
+     f64    contendCpuR = 5.9;      //an uncached CPU read of an RDRAM word (task_timing v29: 6.9 to 7.9 clocks beside a task in the 320x240 mode)
+     //added by where the transfer is, for a data fill / an instruction fill / a write-back: the megabyte of the command
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 02c126c0..8bc2133c 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -160,7 +160,13 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+     //and 7.3). Write-backs beside such commands are not measured yet and keep the frame's average.
+     bool drawing = timingDrawing();
+     u32 fill = kind == CpuInstructionFill;
+-    f64 base = timing.cpuLossInstruction;
++    //task_timing v72 to v75 (console; the RDP alone beside a loop that touches the bus for the fill only): beside the
++    //drawing of eight lists of two games a fill costs the RDP nearly the same. Whole list less the part beside the
++    //loads and state commands, data fill in the row used last, with the games' VI: Beetle Adventure Racing 8.0, 8.4,
++    //7.8, 7.7 clocks (two frames of the first scene, one of the fourth, one heavy one), Donkey Kong 64 8.0, 8.0, 7.7,
++    //8.4; with the VI off 5.2 to 5.8 and 5.3 to 5.5. The frame's average of the table (rdp_timing v60 to v73, loads in
++    //a steady rhythm) put Donkey Kong 64 a clock and a half below Beetle Adventure Racing. One value for all drawing.
++    f64 base = timing.cpuDrawBase;
+     f64 otherRow = same ? 0.0 : (drawing ? timing.cpuOtherRow : timing.cpuOtherRowIdle[fill]) * (1.0 + (scale - 1.0) * timing.cpuOtherRowVi);
+     if(!drawing) { base = (timing.cpuIdle[fill] + timing.cpuIdleVi[fill] * (scale - 1.0)) / scale; lineSize = 0.0; }
+     u32 placeKind = same ? CpuInstructionFill : CpuDataFill;
+-- 
+2.43.0
+

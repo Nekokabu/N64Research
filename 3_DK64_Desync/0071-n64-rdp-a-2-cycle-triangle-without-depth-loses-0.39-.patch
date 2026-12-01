@@ -1,0 +1,60 @@
+From bd4a4bc9f264fbffd3a35a062ad6c86d341fcca2 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sun, 29 Nov 2026 13:09:27 +0900
+Subject: [PATCH 71/77] n64: rdp: a 2-cycle triangle without depth loses 0.39
+ of the VI's part
+
+Every span of a triangle was priced with the whole of what the VI adds while it
+reads the picture (AA modes 0 / 1); only fill spans and the spans of blended
+rectangles without depth had a smaller share (0.37 for the latter).
+
+task_timing v88 has the 25 triangles without depth compare or update of a list
+of Beetle Adventure Racing's second scene (2-cycle; 16 of them large and
+write-only) drawn alone: 69468 ticks with the VI off, 73060 with the game's VI
+on the console - the VI adds 3592 ticks; the model added 9230. Their spans now
+take 0.39 of the VI's part (3640 ticks for that row).
+
+Checks against the console: the RDP alone on two other lists of that scene is
+now as far from the console with the game's VI as with the VI off (task_timing
+v86: -1.40% / -1.53% and -0.43% / -0.39%; before -0.93% / -1.53% and +0.09% /
+-0.39%), and so is the RDP beside the real task on the three lists of that
+scene (-0.99% / -0.92%, -0.80% / -0.82%, -0.06% / -0.13%). The in-game logger
+has 325 frames in the second scene, as the console (323 before), dp +0.1%
+(+0.5%); the intro 2143 frames (console 2165; 2137 before).
+
+1-cycle triangles are left alone: with the same share Donkey Kong 64's dp goes
+from +0.3% to -1.7% of the console's. Donkey Kong 64 and the MGC 2011 demo are
+unchanged.
+---
+ ares/n64/rdp/rdp.hpp    | 1 +
+ ares/n64/rdp/timing.cpp | 2 ++
+ 2 files changed, 3 insertions(+)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index be32a0ce..d8cbe852 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -166,6 +166,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //nothing, and the fill that clears the depth buffer 1.206. Donkey Kong 64 has both frame buffers in megabyte 0;
+     //Beetle Adventure Racing draws in megabyte 1 or 2 while the VI shows the other (1.135 to 1.146 there, v51).
+     f64    viRectBlend = 0.37;     //the VI's part of a span of a blended rectangle without depth, times this (AA modes 0 / 1; task_timing v56 / v57 / v64 / v65)
++    f64    viTriangleNoDepth = 0.39;  //the VI's part of a span of a 2-cycle triangle without depth, times this (AA modes 0 / 1): the 25 triangles without depth compare or update of a Beetle Adventure Racing list, drawn alone, take 3592 ticks longer with the game's VI than with the VI off; with the whole part 9230 (task_timing v88)
+     f64    viSpanColour = 0.32;    //added to the VI's part of a span whose colour image is in the megabyte the VI shows (AA modes 0 / 1)
+     f64    viSpanDepth = 0.29;     //and of a span that reads or writes the depth buffer, when that is in the megabyte the VI shows
+     f64    viWidthScale = 1.77;    //AA 0/1: the factor over 1 grows by this per 640 bytes of line above 640: (1.324-1)/(1.117-1) = 1 + 1.77*(1280/640-1)
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 6d9a76e3..1d876b78 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -511,6 +511,8 @@ auto RDP::timingSpan(s32 x, s32 y, u32 pixels, bool rectangle) -> f64 {
+   //loads, takes 1.097 / 1.095 times as long with the VI on (task_timing v56, v57, v64, v65; 1.145 / 1.139 without
+   //this factor, 1.097 / 1.091 with it)
+   if(rectangle && timing.cycleType < 2 && timing.imageRead && !timing.zCompare && !timing.zUpdate && vi.io.antialias < 2) share *= timing.viRectBlend;
++  //so does a 2-cycle triangle without depth (task_timing v88)
++  if(!rectangle && timing.cycleType == 1 && !timing.zCompare && !timing.zUpdate && vi.io.antialias < 2) share *= timing.viTriangleNoDepth;
+   cost = timingVi(cost * timingScale(timing.memoryBound), share);
+   if(timing.memoryBound) {
+     cost += timing.spanPenalty;
+-- 
+2.43.0
+

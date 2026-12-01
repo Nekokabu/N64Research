@@ -1,0 +1,157 @@
+###################################################################
+# rsp_dmagap.S (task_timing v40): what an SP DMA transfer costs the RSP, by the time since the transfer before it.
+#
+# A table of 8-byte entries in DMEM 0x000-0xBFF (at most 383; a zero word ends it):
+#   word 0: bit 31 = the transfer writes RDRAM (DMEM -> RDRAM), bit 30 = no transfer (the same path without the
+#           write of the length register), bit 29 = "queued": wait for DMA_FULL to clear instead of DMA_BUSY (the
+#           transfer is handed over while the one before it still runs and starts the moment that one ends),
+#           bits 27..24 = empty instructions (0 to 15) between the end of the wait and the start,
+#           bits 23..0 = RDRAM address
+#   word 1: bits 31..16 = length - 1, bits 15..0 = iterations of a delay loop after the wait
+# v41: DMEM 0xFF0 = what the delay loop does besides counting (0 nothing, 1 lw, 2 sw, 3 lqv, 4 sqv, 5 mfc0 DP status,
+# 6 mfc0 DP current, 7 lw + sw), DMEM 0xFF4 = the DMEM address it uses.
+# The transfers use DMEM 0xC00 onward (at most 1000 bytes). Everything an entry needs is computed before the wait:
+# after the wait come  jr / mtc0 SP address / the empty instructions / mtc0 RDRAM address / j / mtc0 length.
+###################################################################
+#include <rsp.inc>
+
+    .data
+    .align 3
+GAP_PAD: .long 0, 0
+
+    .text
+    .globl _start
+_start:
+    li s0, 0
+    li s4, 0xC00
+    la s5, rd_end
+    la s6, wr_end
+    la s7, sk_end
+    la s3, work0
+    lw t0, 0xFF0(zero)
+    lw s1, 0xFF4(zero)
+    sll t0, t0, 5
+    add s3, s3, t0
+next:
+    lw t1, 0(s0)
+    lw t2, 4(s0)
+    beqz t1, done
+    addiu s0, s0, 8
+    andi t3, t2, 0xFFFF
+    srl t4, t2, 16
+    srl t6, t1, 22
+    andi t6, t6, 0x3C
+    sll t7, t1, 1
+    bltz t7, 1f
+    ori t8, s7, 0
+    bltz t1, 1f
+    ori t8, s6, 0
+    ori t8, s5, 0
+1:  sub t8, t8, t6
+    ori t6, t8, 0
+    beqz t3, 2f
+    sll t5, t1, 2
+    ori t6, s3, 0
+2:  bltz t5, wait_full
+    nop
+wait_busy:
+    mfc0 t0, COP0_DMA_BUSY
+    bnez t0, wait_busy
+    nop
+    jr t6
+    mtc0 s4, COP0_DMA_SPADDR
+wait_full:
+    mfc0 t0, COP0_DMA_FULL
+    bnez t0, wait_full
+    nop
+    jr t6
+    mtc0 s4, COP0_DMA_SPADDR
+    .balign 32
+work0:
+    bnez t3, work0
+    addiu t3, t3, -1
+    jr t8
+    nop
+    .balign 32
+work1:
+    lw t0, 0(s1)
+    bnez t3, work1
+    addiu t3, t3, -1
+    jr t8
+    nop
+    .balign 32
+work2:
+    sw t0, 0(s1)
+    bnez t3, work2
+    addiu t3, t3, -1
+    jr t8
+    nop
+    .balign 32
+work3:
+    .word 0xCA212000            # lqv $v1[0], 0(s1)
+    bnez t3, work3
+    addiu t3, t3, -1
+    jr t8
+    nop
+    .balign 32
+work4:
+    .word 0xEA212000            # sqv $v1[0], 0(s1)
+    bnez t3, work4
+    addiu t3, t3, -1
+    jr t8
+    nop
+    .balign 32
+work5:
+    mfc0 t0, COP0_DP_STATUS
+    bnez t3, work5
+    addiu t3, t3, -1
+    jr t8
+    nop
+    .balign 32
+work6:
+    mfc0 t0, COP0_DP_CURRENT
+    bnez t3, work6
+    addiu t3, t3, -1
+    jr t8
+    nop
+    .balign 32
+work7:
+    lw t0, 0(s1)
+    sw t0, 4(s1)
+    bnez t3, work7
+    addiu t3, t3, -1
+    jr t8
+    nop
+    .balign 32
+    .rept 15
+    nop
+    .endr
+rd_end:
+    mtc0 t1, COP0_DMA_RAMADDR
+    j next
+    mtc0 t4, COP0_DMA_READ
+    .rept 15
+    nop
+    .endr
+wr_end:
+    mtc0 t1, COP0_DMA_RAMADDR
+    j next
+    mtc0 t4, COP0_DMA_WRITE
+    .rept 15
+    nop
+    .endr
+sk_end:
+    nop
+    j next
+    nop
+done:
+    mfc0 t0, COP0_DMA_BUSY
+    bnez t0, done
+    nop
+    mfc0 t0, COP0_DMA_FULL
+    bnez t0, done
+    nop
+    break
+spin:
+    j spin
+    nop

@@ -1,0 +1,188 @@
+From eb2487262f34cd53ae94cd5e86036c4584c65761 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sat, 21 Nov 2026 19:42:10 +0900
+Subject: [PATCH 34/77] n64: a CPU read of an RCP register holds the RDP up; no
+ loss for the RSP merely running (task_timing v29)
+
+task_timing v29 (NTSC console): the same graphics task (Beetle Adventure Racing (J)
+intro, six frames, the VI showing what the game showed, the AI playing, start on the
+game's VI line) with the CPU waiting for the RSP in different ways. Against a loop
+that touches no bus at all (the SP interrupt seen in the Cause register):
+
+  a loop reading SP_STATUS, DPC_STATUS, VI_V_CURRENT, AI_STATUS or PI_STATUS
+  as fast as it can            +3.3 to 3.8% (0.61 to 0.68 RDP clocks per read)
+  the same reading MI_INTR     0.0%
+  an uncached RDRAM word       +28 to 33%   (6.9 to 7.9 clocks per read)
+  the polling loops of task_timing v21 to v28   +1.7 to 2.3%
+
+The logger used in the game for the "CPU waiting" runs waits in exactly the first
+kind of loop (SP_STATUS): replayed with that loop the task takes what it takes in
+the game (+0.002 / +0.002 / +0.002 / -0.001 VI). What looked like something only
+the game has was the logger's own loop.
+
+- RDP::timingCpu(CpuRegisterRead): 0.375 clocks per CPU read of an SP, DP, VI, AI
+  or PI register while the RDP works, x (1 + (VI factor - 1) x 6.4); none for MI.
+- The loss "while the RSP is not halted" of task_timing v23 (0.82% / 1.43%) is
+  removed: v23's loop read SP_STATUS all the time, and the new term reproduces its
+  rows with the VI off and on (RDP beside the spinning RSP, console / model:
+  +0.31 to 0.52% / +0.27 to 0.45% off, +0.47 to 0.85% / +0.47 to 0.73% on).
+- An uncached CPU read of RDRAM costs the RDP 5.9 clocks (x the usual scales) and
+  takes 2 cycles longer while the RDP works.
+- An MI register read stalls the CPU for 11 cycles in all, not 23 (cpu_timing v14;
+  v29's MI loop went round 61971 times where the model had 36935, now 64636).
+
+task_timing v29, model - console: the bus-free wait +1.1 / -0.2 / -0.6 / -0.2 /
+-0.6 / +0.5% (before: +2.7 / +1.3 / +0.8 / +1.2 / +0.8 / +1.7%); every row of the
+six tasks within -0.7 to +1.6% (uncached RDRAM reads +0.2 to +2.2%).
+Beetle Adventure Racing intro, first scene, by frame number, CPU waiting (model
+and console both in the SP_STATUS loop): -1.2 to +1.3% per 20 frames.
+What remains is the CPU's part in normal play: normal minus waiting is 0.73 to
+1.01 of the console's (about 0.03 to 0.055 VI per frame short), and the data
+cache fills beside a real task (task_timing v24, read with the register term)
+cost 3 to 14% more on the console. With the compensating v23 term gone the
+games run faster: BAR 250 / 332 frames (console 231 / 325), DK64 deltas
+13 / 372 / 36 (9 / 387 / 25), MGC "@" -21 VI.
+---
+ ares/n64/cpu/cpu.hpp    | 2 +-
+ ares/n64/cpu/memory.cpp | 6 +++++-
+ ares/n64/memory/io.hpp  | 3 ++-
+ ares/n64/mi/mi.cpp      | 1 +
+ ares/n64/rdp/rdp.cpp    | 2 --
+ ares/n64/rdp/rdp.hpp    | 8 ++++++--
+ ares/n64/rdp/timing.cpp | 5 +++--
+ 7 files changed, 18 insertions(+), 9 deletions(-)
+
+diff --git a/ares/n64/cpu/cpu.hpp b/ares/n64/cpu/cpu.hpp
+index ffc813ff..0b5cb780 100644
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -94,7 +94,7 @@ struct CPU : Thread {
+   auto postWrite(u32 paddr) -> void;
+   auto postWriteBack() -> void;
+   //an uncached RDRAM read stalls the pipeline for 32 cycles in all (cpu_timing v14; nemu64-test agrees)
+-  enum : u32 { UncachedReadCycles = 31 };
++  enum : u32 { UncachedReadCycles = 31, UncachedReadStall = 2 };  //the stall: while the RDP draws (task_timing v29)
+   //FPU costs measured with cpu_timing v11/v14/v18. With ordinary operands add/sub (single and
+   //double) issue in 3 cycles, mul.s in 5, mul.d in 8, div.s and sqrt.s in 29, div.d and sqrt.d in
+   //58, conversions in 5, compares in 1; a dependent instruction waits one more cycle (v18). The
+diff --git a/ares/n64/cpu/memory.cpp b/ares/n64/cpu/memory.cpp
+index 12635f7b..dbd8df31 100644
+--- a/ares/n64/cpu/memory.cpp
++++ b/ares/n64/cpu/memory.cpp
+@@ -171,7 +171,11 @@ auto CPU::read(PhysAccess access) -> maybe<u64> {
+   if(context.littleEndian()) paddr = reverseEndianPaddr<Size>(paddr);
+   if(access.cache) return dcache.read<Size>(access.vaddr, paddr);
+   busWait();  //a read waits for the writes posted before it (v14/v18)
+-  if(paddr < 0x03f0'0000) step(UncachedReadCycles * 2);  //RDRAM: the RCP devices charge their own cost
++  //RDRAM: the RCP devices charge their own cost. While the RDP works the read takes longer and holds it up (task_timing v29)
++  if(paddr < 0x03f0'0000) step((UncachedReadCycles + rdpBusyStall(UncachedReadStall, rdp.timing.contendCpuR, RDP::CpuUncachedRead, paddr)) * 2);
++  //a read of an SP, DP, VI, AI or PI register holds the RDP up for a moment; one of an MI register does not (task_timing v29)
++  if(paddr >= 0x0404'0000 && paddr < 0x0470'0000 && (paddr < 0x0430'0000 || paddr >= 0x0440'0000) && rdp.timing.enable && rdp.timing.pending && !rdp.command.freeze)
++    rdp.timingDelay(rdp.timingCpu(RDP::CpuRegisterRead, 0.0, paddr));
+   return busRead<Size>(paddr);
+ }
+ 
+diff --git a/ares/n64/memory/io.hpp b/ares/n64/memory/io.hpp
+index 8d8a89ba..c398f9a7 100644
+--- a/ares/n64/memory/io.hpp
++++ b/ares/n64/memory/io.hpp
+@@ -2,10 +2,11 @@ template<typename T>
+ struct RCP {  //A device which is part of RCP
+   const u32 DefaultReadCycles = 22;  //an RCP register read stalls the CPU for 23 cycles in all (cpu_timing v14; MI: 11)
+   const u32 DefaultWriteCycles = 0;  //not implemented until we implement the CPU write queue
++  u32 readCycles = 0;  //a device whose registers answer faster sets this (MI)
+ 
+   template<u32 Size>
+   auto read(u32 address, Thread& thread) -> u64 {
+-    thread.step(DefaultReadCycles * 2);
++    thread.step((readCycles ? readCycles : DefaultReadCycles) * 2);
+     if constexpr(Size == Byte) {
+       auto data = ((T*)this)->readWord(address, thread);
+       switch(address & 3) {
+diff --git a/ares/n64/mi/mi.cpp b/ares/n64/mi/mi.cpp
+index 5c2421cc..e436b07c 100644
+--- a/ares/n64/mi/mi.cpp
++++ b/ares/n64/mi/mi.cpp
+@@ -55,6 +55,7 @@ auto MI::poll() -> void {
+ }
+ 
+ auto MI::power(bool reset) -> void {
++  readCycles = 10;  //an MI register read stalls the CPU for 11 cycles in all (cpu_timing v14, task_timing v29)
+   irq = {};
+   io = {};
+ }
+diff --git a/ares/n64/rdp/rdp.cpp b/ares/n64/rdp/rdp.cpp
+index 61c3b446..b50dea32 100644
+--- a/ares/n64/rdp/rdp.cpp
++++ b/ares/n64/rdp/rdp.cpp
+@@ -40,8 +40,6 @@ auto RDP::main() -> void {
+     u32 clocks = (u32)min<s64>(-Thread::clock, 1 << 24);
+     if(timing.pending && !command.freeze && !command.crashed) {
+       clocks = timingStep(clocks);
+-      //the RSP running beside the RDP costs it a share of that time, whatever the RSP executes (task_timing v23)
+-      if(!rsp.status.halted) timingDelay(clocks / 3.0 * timing.rspBeside * (1.0 + (viModeFactor() - 1.0) * timing.rspBesideVi));
+     }
+     step(clocks);
+     //DPC_CLOCK counts RCP clocks (3 system clocks). The steps above are bounded by the work in flight, so the
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index ed6f0d93..20259587 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -85,7 +85,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+   auto viPictureFactor() -> f64;
+   auto timingVi(f64 cost) -> f64;
+   auto timingLoad(f64 cost) -> f64;
+-  enum : u32 { CpuDataFill, CpuInstructionFill, CpuWriteBack, CpuUncachedWrite };
++  enum : u32 { CpuDataFill, CpuInstructionFill, CpuWriteBack, CpuUncachedWrite, CpuUncachedRead, CpuRegisterRead };
+   auto timingCpu(u32 kind, f64 clocks, u32 address) -> f64;
+   auto timingLoss(f64 cost, f64 data, f64 instruction) -> void;
+   auto timingSpan(s32 x, s32 y, u32 pixels, bool rectangle = false) -> f64;
+@@ -160,7 +160,10 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //loops, with or without reading a DP or SP register, beside the RDP working through a finished list): 0.74 to 0.90%
+     //of the time both run with the VI off, 1.26 to 1.59% in the 320x240 AA mode of BAR (VI factor 1.117); other VI
+     //modes are scaled with the VI factor's excess (not measured)
+-    f64    rspBeside = 0.0082, rspBesideVi = 6.4;
++    //a CPU read of an SP, DP, VI, AI or PI register while the RDP works (task_timing v29: 0.61 to 0.68 clocks in the
++    //320x240 mode, none for an MI register). task_timing v23 had measured this as a loss "while the RSP runs": its
++    //loop read SP_STATUS all the time. With the VI: x (1 + (VI factor - 1) x contendRegisterVi)
++    f64    contendRegister = 0.375, contendRegisterVi = 6.4;
+     f64    dmaColor = 4.7, dmaDepth = 4.3;
+     f64    dmaVi = 3.0, dmaViWrite = 1.9, dmaViUnit = 0.063, dmaViGap = 3.0, dmaViGapWrite = 1.9;
+     f64    dmaViAA2 = 1.5, dmaViUnitAA2 = 0.023, dmaViGapAA2 = 1.1;
+@@ -178,6 +181,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     f64    contendCpuI = 6.1;      //a CPU instruction cache line fill (32 bytes): 5.0 to 6.8
+     f64    contendCpuW = 5.0;      //a CPU data cache write-back (16 bytes)
+     f64    contendCpuU = 2.6;      //an uncached CPU write
++    f64    contendCpuR = 5.9;      //an uncached CPU read of an RDRAM word (task_timing v29: 6.9 to 7.9 clocks beside a task in the 320x240 mode)
+     //added by where the transfer is, for a data fill / an instruction fill / a write-back: the megabyte of the command
+     //list (+0.3 to 0.9), of the colour buffer (data +2.3 to 2.7, instruction +4.3 to 7.0, a random store +2.9 to 6.2),
+     //of the depth buffer of a list that uses depth (+1.3 / 1.7, +3.1 / 3.7, a store +2.9 / 4.4); and, in clocks of that
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 18f6bc24..e52c0cd4 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -54,11 +54,11 @@ auto RDP::timingReset() -> void {
+   timing.contentionZ = t.contentionZ;
+   timing.contentionPlain = t.contentionPlain;
+   timing.spanPenalty = t.spanPenalty;
+-  timing.contendCpu = t.contendCpu; timing.contendCpuI = t.contendCpuI; timing.contendCpuW = t.contendCpuW; timing.contendCpuU = t.contendCpuU;
++  timing.contendCpu = t.contendCpu; timing.contendCpuI = t.contendCpuI; timing.contendCpuW = t.contendCpuW; timing.contendCpuU = t.contendCpuU; timing.contendCpuR = t.contendCpuR;
+   timing.viFactorAA3 = t.viFactorAA3; timing.viFactorAA2 = t.viFactorAA2; timing.viFactorAA0 = t.viFactorAA0;
+   timing.viWidthScale = t.viWidthScale;
+   timing.viContendDma = t.viContendDma; timing.viContendDmaAA2 = t.viContendDmaAA2; timing.viContendCpu = t.viContendCpu; timing.viContendCpuAA2 = t.viContendCpuAA2;
+-  timing.rspBeside = t.rspBeside; timing.rspBesideVi = t.rspBesideVi; timing.dmaColor = t.dmaColor; timing.dmaDepth = t.dmaDepth; timing.dmaVi = t.dmaVi; timing.dmaViWrite = t.dmaViWrite; timing.dmaViUnit = t.dmaViUnit;
++  timing.contendRegister = t.contendRegister; timing.contendRegisterVi = t.contendRegisterVi; timing.dmaColor = t.dmaColor; timing.dmaDepth = t.dmaDepth; timing.dmaVi = t.dmaVi; timing.dmaViWrite = t.dmaViWrite; timing.dmaViUnit = t.dmaViUnit;
+   timing.dmaViGap = t.dmaViGap; timing.dmaViGapWrite = t.dmaViGapWrite; timing.dmaViAA2 = t.dmaViAA2; timing.dmaViUnitAA2 = t.dmaViUnitAA2; timing.dmaViGapAA2 = t.dmaViGapAA2;
+   for(u32 n : range(3)) {
+     timing.cpuList[n] = t.cpuList[n]; timing.cpuColor[n] = t.cpuColor[n]; timing.cpuDepth[n] = t.cpuDepth[n];
+@@ -124,6 +124,7 @@ auto RDP::timingAdd(f64 cycles, f64 measured) -> void {
+ //RDP or the VI works (rdp_timing v59). 'address' is the RDRAM address of the transfer, ~0 when it is not known.
+ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+   f64 extra = 0.0, place = 0.0;
++  if(kind == CpuRegisterRead) return timing.contendRegister * (1.0 + (viModeFactor() - 1.0) * timing.contendRegisterVi);
+   if(kind < CpuUncachedWrite && address < 0x0080'0000) {
+     u32 megabyte = address >> 20;
+     if(megabyte == (timing.colorAddress & 0xffffff) >> 20) place = timing.cpuColor[kind];
+-- 
+2.43.0
+

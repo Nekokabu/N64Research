@@ -1,0 +1,110 @@
+From 80fe3cb74782fea10697cd8053343a4348f3c25c Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sun, 29 Nov 2026 14:08:04 +0900
+Subject: [PATCH 72/77] n64: rdp: an SP DMA costs the RDP less beside a
+ write-only triangle
+
+What an SP DMA transfer costs the RDP did not depend on what the RDP was
+drawing. task_timing v93 has four lists of Beetle Adventure Racing with one
+kind of drawing kept (everything, nothing, the triangles of each mode, the
+rectangles), alone and with the task's own transfers replayed beside them by a
+microcode that counts them. The console agrees with the model row by row
+(game's VI: 0.96 to 1.05 of the model's clocks a transfer; VI off: 0.90 to
+0.99) but for the row with the 25 triangles without depth of one list (16 of
+them large, 2-cycle, neither IMAGE_READ nor depth: they only write the colour
+image): while those are drawn a transfer costs the RDP 19 clocks with the VI
+off and 33 with the game's VI, the model had 37 and 44.
+
+The fetch pointer's records now carry a flag for a 2-cycle triangle without
+IMAGE_READ and depth, and RSP::dmaContention takes 0.55 of a transfer's cost
+(0.75 while the VI reads the picture) when such a triangle is in work. For
+that row the model now has 22 and 34 clocks.
+
+Two lists of the same scene that were not used for the values: the RDP beside
+the task with the 1 MiB FIFO, less the RDP alone, was 1844 and 1845 ticks
+longer in the model than on the console (VI off, task_timing v86) and is now
+433 and 184 ticks shorter. The games are unchanged (Beetle Adventure Racing
+intro 2143 frames, in-game logger 231 / 325 frames as the console; Donkey
+Kong 64 7 / 381 / 38; MGC 2011 demo "@" +4 VI).
+---
+ ares/n64/rdp/rdp.hpp    |  4 +++-
+ ares/n64/rdp/timing.cpp | 10 +++++++++-
+ ares/n64/rsp/dma.cpp    |  5 +++++
+ 3 files changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index d8cbe852..5b5fc454 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -98,6 +98,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+   auto timingDelay(f64 cycles) -> void;
+   auto timingKind() -> u32;
+   auto timingDrawing() -> bool;
++  auto timingWriteOnly() -> bool;
+ 
+   //serialization.cpp
+   auto serialize(serializer&) -> void;
+@@ -185,6 +186,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //320x240 mode, none for an MI register). task_timing v23 had measured this as a loss "while the RSP runs": its
+     //loop read SP_STATUS all the time. With the VI: x (1 + (VI factor - 1) x contendRegisterVi)
+     f64    contendRegister = 0.375, contendRegisterVi = 6.4;
++    f64    dmaWriteOnly = 0.55, dmaWriteOnlyVi = 0.75;  //an SP DMA while the RDP draws a 2-cycle triangle that neither reads the colour image nor uses depth costs it this share (VI off / while the VI reads the picture; task_timing v93)
+     f64    dmaColor = 4.7, dmaDepth = 4.3;
+     f64    dmaVi = 3.0, dmaViWrite = 1.9, dmaViUnit = 0.063, dmaViGap = 3.0, dmaViGapWrite = 1.9;
+     f64    dmaViAA2 = 1.5, dmaViUnitAA2 = 0.023, dmaViGapAA2 = 1.1;
+@@ -401,7 +403,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //was queued last, 8 KiB of commands later (task_timing v51). So the records count the commands' own
+     //work ('before' and 'after' leave the delays out) and are compared with the completed work less the
+     //delays so far.
+-    enum : u32 { KindNone, KindLargeTriangle, KindSmallTriangle, KindFillRectangle, KindTextureRectangle, KindUnknown };
++    enum : u32 { KindNone, KindLargeTriangle, KindSmallTriangle, KindFillRectangle, KindTextureRectangle, KindUnknown, KindWriteOnly = 0x80 };  //KindWriteOnly: a flag on a triangle's kind (timingWriteOnly)
+     struct Range { u32 start, end; u64 before, after; bool fresh; u8 kind; u32 segment; };  //kind: what the command draws (timingKind); segment: see below
+     //The RDP's command buffer. A frozen RDP that is handed a list stands with DPC_CURRENT 240 bytes behind DPC_START:
+     //30 words taken in before anything is in work (task_timing v83). While it works the pointer moves ten words at a
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 1d876b78..dadec62c 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -235,7 +235,14 @@ auto RDP::timingLoss(f64 cost, f64 data, f64 instruction) -> void {
+ auto RDP::timingKind() -> u32 {
+   auto& t = timing;
+   while(t.rangeCount > 1 && t.ranges[t.rangeHead].after + t.delayed <= t.completed) { t.rangeHead = (t.rangeHead + 1) & 4095; t.rangeCount--; }
+-  return t.rangeCount ? t.ranges[t.rangeHead].kind : (u32)Timing::KindUnknown;
++  return t.rangeCount ? t.ranges[t.rangeHead].kind & 0x7f : (u32)Timing::KindUnknown;
++}
++
++//is it a 2-cycle triangle that only writes the colour image (no IMAGE_READ, no depth)? An SP DMA costs the RDP less
++//beside one (task_timing v93)
++auto RDP::timingWriteOnly() -> bool {
++  timingKind();
++  return timing.rangeCount && timing.ranges[timing.rangeHead].kind & Timing::KindWriteOnly;
+ }
+ 
+ //is it a triangle or a fill rectangle? Beside a texture rectangle a CPU transfer costs the RDP about what it costs
+@@ -936,6 +943,7 @@ auto RDP::timingCommand(const u64* ops, u32 length) -> void {
+   if(code >= 0x08 && code <= 0x0f) kind = (((i32)(ops[0] >> 32 << 18) >> 18) - ((i32)(ops[0] << 18) >> 18)) >> 2 > 8 ? Timing::KindLargeTriangle : Timing::KindSmallTriangle;
+   else if(code == 0x36) kind = Timing::KindFillRectangle;
+   else if(code == 0x24 || code == 0x25) kind = Timing::KindTextureRectangle;
++  if(code >= 0x08 && code <= 0x0f && t.cycleType == 1 && !t.imageRead && !t.zCompare && !t.zUpdate) kind |= Timing::KindWriteOnly;
+   if(t.rangeCount && !fresh) {
+     auto& last = t.ranges[(t.rangeHead + t.rangeCount - 1) & 4095];
+     if(last.kind == kind && last.end == start && last.after == before && (last.after - last.before) + (after - before) <= 256) {
+diff --git a/ares/n64/rsp/dma.cpp b/ares/n64/rsp/dma.cpp
+index 66333726..626a25c4 100644
+--- a/ares/n64/rsp/dma.cpp
++++ b/ares/n64/rsp/dma.cpp
+@@ -44,6 +44,11 @@ auto RSP::dmaContention(bool start) -> f64 {
+       else extra = t.dmaViAA2 + units * t.dmaViUnitAA2 + (gap >= 38 && dma.busy.read ? t.dmaViGapAA2 : 0.0);
+     }
+   }
++  //beside a write-only triangle the RDP loses about half of that, three quarters while the VI reads the picture: the 25
++  //triangles without depth of a Beetle Adventure Racing list (16 of them large and write-only) drawn alone, the task's
++  //transfers replayed beside them: 19 clocks a transfer with the VI off, 33 with the game's VI, where the model had
++  //37 and 44 (task_timing v93)
++  if(rdp.timingWriteOnly()) clocks *= vi.picture() ? t.dmaWriteOnlyVi : t.dmaWriteOnly;
+   return clocks * rdp.contendScale(RDP::ContendDma) + extra * t.viPicture;
+ }
+ 
+-- 
+2.43.0
+

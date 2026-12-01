@@ -1,0 +1,67 @@
+From 6868d1e9b3ee56af70757b789224bd117b8d8c5c Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Fri, 27 Nov 2026 19:57:37 +0900
+Subject: [PATCH 54/77] n64/rdp: a data cache write-back costs the RDP more,
+ most of all beside a load or a state command (task_timing v62)
+
+task_timing v62 (console): v60's data fill in line order, with a store to the
+line, so that 512 fills later it leaves the cache by a write-back; a round has
+one write-back and one fill.
+
+RDP clocks lost per pair (round x (1 - 1 / ratio), each side with its own
+round), console / before / now:
+  triangles, spans up to 2 / up to 8 / wider   14.9 16.3 16.0 / 14.2 14.3 14.9 / 15.5 15.7 16.4
+  the same with the VI on                      19.6 21.2 20.2 / 18.0 18.0 19.1 / 19.9 20.2 20.9
+  stretches between two triangles, 86% / 42% / 14% drawing
+                                               15.7 13.6 13.5 / 14.1 10.2  7.1 / 16.1 14.3 12.9
+  the same with the VI on                      20.2 18.3 19.3 / 18.1 14.3 12.4 / 20.9 18.4 17.6
+The fill alone costs nothing beside a load, a sync or a state command (0052);
+the write-back does: 1.4 clocks more than the frame's average beside a
+triangle or a rectangle, 6.2 more beside any other command.
+
+Not changed, for later: the CPU's own time for the pair is longer on the
+console (a round of 57.6 ticks of Count for 54.7; 62.4 for 58.0 with the VI),
+and the RSP's DMA reads cost the RDP +1.4 to +1.6% there for +2.1 to +2.2%.
+---
+ ares/n64/rdp/rdp.hpp    |  3 +++
+ ares/n64/rdp/timing.cpp | 10 +++++++++-
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 8f3a5cf0..678210fc 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -206,6 +206,9 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //cpuIdleVi x (scale - 1) more with it on (1.8 / 3.7 in the games' modes), in another row cpuOtherRowIdle more
+     //(task_timing v59 to v61)
+     f64    cpuIdle[2] = {0.0, 0.7}, cpuIdleVi[2] = {6.5, 13.0}, cpuOtherRowIdle[2] = {2.3, 3.2};
++    //a data cache line written back before the fill that takes its place: beside a triangle or a rectangle 1.4 clocks
++    //more than the frame's average gives (scaled with the VI), beside any other command 6.2 clocks more (task_timing v62)
++    f64    cpuWriteBack = 1.4, cpuWriteBackIdle = 6.2;
+     f64    cpuTask = 0.6;          //a cache line transfer while the RSP runs: + 0.6 clocks (x the scale) (task_timing v30 to v35: beside the task against beside the RDP alone)
+     f64    contendCpuR = 5.9;      //an uncached CPU read of an RDRAM word (task_timing v29: 6.9 to 7.9 clocks beside a task in the 320x240 mode)
+     //added by where the transfer is, for a data fill / an instruction fill / a write-back: the megabyte of the command
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 03aed257..9ccfe096 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -180,7 +180,15 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+   //what the RDP did in the last finished frame decides what a transfer in an unused megabyte costs it (timingLoss)
+   if(kind == CpuInstructionFill) clocks = timing.cpuLossInstruction;
+   else clocks = clocks * timing.cpuLossData / timing.contendCpu;
+-  return (clocks + place + task) * scale + extra;
++  //task_timing v62 (console): a data fill in line order whose line is written to, so that 512 fills later it leaves
++  //the cache by a write-back: a round has one write-back and one fill. The pair costs the RDP 14.9 to 16.3 clocks
++  //beside a triangle (19.6 to 21.2 with the VI on) and 13.5 (19.3) beside the stretches that are 14% drawing, where
++  //the fill alone costs nothing: the write-back is not absorbed by a load, a sync or a state command as the fill is.
++  //The frame's average gave 14.2 to 14.9 (18.0 to 19.1) and 7.1 (12.4); with the amounts below 15.5 to 16.4 (19.9 to
++  //20.9) and 12.9 (17.6).
++  f64 writeBack = 0.0, writeBackIdle = 0.0;
++  if(kind == CpuWriteBack) { if(timingDrawing()) writeBack = timing.cpuWriteBack; else writeBackIdle = timing.cpuWriteBackIdle; }
++  return (clocks + writeBack + place + task) * scale + extra + writeBackIdle;
+ }
+ 
+ //'cost' clocks of work during which a CPU data / instruction cache line fill costs the RDP 'data' / 'instruction'
+-- 
+2.43.0
+

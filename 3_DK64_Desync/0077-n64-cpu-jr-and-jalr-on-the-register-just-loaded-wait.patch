@@ -1,0 +1,46 @@
+From 0533dae839778a5af8438fc0097f4fc183623c38 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sun, 29 Nov 2026 17:47:48 +0900
+Subject: [PATCH 77/77] n64: cpu: jr and jalr on the register just loaded wait
+ a cycle
+
+The interlock behind a load compares the next instruction's rs and rt
+fields with the register loaded (cpu_timing v20 / v22); jr and jalr were
+left out on the strength of an early measurement.
+
+task_timing v97 (console): counted loops, CPU cycles a round, console /
+model before:
+
+  lw t1; jr t1; nop                      7 / 6
+  lw t1; nop; jr t1; nop                 7 / 7
+  jr t3; nop (register set before)       5 / 5
+  the round of a waiting loop with a jump table (20 instructions with
+  mfc0 -> and, mfc0 -> subu and lw -> jr)   26 / 25
+
+The other eight loops of the test (mfc0 followed by its use with and
+without a nop between, taken and untaken branch-likely, an untaken
+branch, lw followed by its use) agree. That one cycle was the 0.5 ticks
+of Count a round by which the waiting loops of task_timing v72 to v96
+ran longer on the console than in the model.
+---
+ ares/n64/cpu/cpu.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/ares/n64/cpu/cpu.cpp b/ares/n64/cpu/cpu.cpp
+index cd0e4f80..61e35edc 100644
+--- a/ares/n64/cpu/cpu.cpp
++++ b/ares/n64/cpu/cpu.cpp
+@@ -272,7 +272,9 @@ auto CPU::hazardCycles(u32 instruction, u32 next) -> u32 {
+   if(nop == 0x02 || nop == 0x03) return cycles;  //j, jal: no register fields
+   if(nop == 0x00) {
+     u32 fn = next & 0x3f;
+-    if(fn == 0x08 || fn == 0x09) return cycles;  //measured: lw ra; jr ra costs nothing extra
++    //jr and jalr on the register just loaded wait as well (task_timing v97: lw t1; jr t1; nop takes 4 cycles in a
++    //loop, as lw t1; nop; jr t1; nop does; a jr on a register loaded earlier takes 2)
++    if(fn == 0x08 || fn == 0x09) return cycles + (nrs == rt ? 1 : 0);
+     return cycles + ((fn > 0x03 && nrs == rt) || nrt == rt ? 1 : 0);  //SLL/SRL/SRA: the rs field is not a register
+   }
+   if(nop == 0x10 || nop == 0x11 || nop == 0x12) return cycles + ((nrs == 4 || nrs == 5 || nrs == 6) && nrt == rt ? 1 : 0);  //mtc0, mtc1, ctc1 of the register
+-- 
+2.43.0
+

@@ -1,0 +1,678 @@
+/*
+ * task_timing v20 - replay of a game's real RSP graphics task (F3DEX2 microcode, display list, RDRAM image) on the console
+ *
+ * ares dumps RDRAM (4 MiB), DMEM, IMEM and the VI/DPC registers at the moment the game starts a graphics task
+ * (the write to SP_STATUS that clears HALT; IMEM holds the boot microcode, DMEM 0xFC0 the OSTask). This ROM restores all
+ * of that and starts the RSP exactly as the game did, then measures with the COP0 count
+ *   t_sp   when the RSP halts (end of the task: F3DEX2 breaks after its last command),
+ *   t_dp   when the RDP raises the DP interrupt of the task's Sync_Full,
+ * and DPC_CLOCK, under the game's VI mode or the VI off, with the CPU idle (polling) or chasing pointers through RDRAM
+ * (what the game's CPU does meanwhile: cache misses).
+ *
+ * In ares the RDP consumes commands the moment the RSP writes DPC_END, so the RSP never waits for a full FIFO and the
+ * task ends long before the RDP (BAR frame 2316: RSP 0.5 VI, RDP 1.95 VI). On a console the RSP can only run ahead by the
+ * FIFO (OSTask output_buff_size) and should end shortly before the RDP does. The difference decides how the game's CPU,
+ * which waits for the SP interrupt, is paced.
+ *
+ * The ROM is linked at 0x80600000 (n64_high.ld) so that the game's 4 MiB image can be restored underneath; needs 8 MiB.
+ * Results: sd:/rdp_timing/task_timing_v20_NNN.txt
+ */
+#include <libdragon.h>
+#include <stdio.h>
+#include <stdarg.h>
+#include <string.h>
+#include <stdlib.h>
+#include <malloc.h>
+#include <errno.h>
+#include <sys/stat.h>
+
+#define VERSION "30"      /* one place: the title, the header line and the name of the result file all use it */
+#define RUNS 3
+#define REG(a) (*(volatile uint32_t *)(a))
+#define HW_SP_DMEM      ((volatile uint32_t *)0xA4000000)
+#define HW_SP_IMEM      ((volatile uint32_t *)0xA4001000)
+#define HW_SP_STATUS    REG(0xA4040010)
+#define HW_SP_PC        REG(0xA4080000)
+#define HW_DPC_START    REG(0xA4100000)
+#define HW_DPC_END      REG(0xA4100004)
+#define HW_DPC_CURRENT  REG(0xA4100008)
+#define TR_PERIOD       15625u             /* v21: a sample of the two pointers every 1/50 VI */
+#define TR_MAX          200
+#define HW_DPC_STATUS   REG(0xA410000C)
+#define HW_DPC_CLOCK    REG(0xA4100010)
+#define HW_DPC_BUFBUSY  REG(0xA4100014)
+#define HW_DPC_PIPEBUSY REG(0xA4100018)
+#define HW_DPC_TMEM     REG(0xA410001C)
+#define HW_AI_DRAM_ADDR REG(0xA4500000)
+#define HW_AI_LEN       REG(0xA4500004)
+#define HW_AI_CONTROL   REG(0xA4500008)
+#define HW_AI_STATUS    REG(0xA450000C)
+#define HW_AI_DACRATE   REG(0xA4500010)
+#define HW_AI_BITRATE   REG(0xA4500014)
+#define HW_MI_MODE      REG(0xA4300000)
+#define HW_MI_INTR      REG(0xA4300008)
+#define HW_VI_BASE      0xA4400000
+#define HW_VI_CTRL      REG(0xA4400000)
+#define SPSTAT_HALT     0x001
+#define SPSTAT_BROKE    0x002
+#define MI_INTR_SP      0x01
+#define MI_INTR_DP      0x20
+#define MI_CLEAR_DP_INT 0x800
+#define IMAGE_SIZE      0x400000
+#define TIMEOUT_TICKS   (4u * 46875000u)   /* 4 s */
+
+static char outbuf[262144]; static size_t outlen;
+static void tprintf(const char *fmt, ...)
+{
+    va_list ap; va_start(ap, fmt);
+    outlen += vsnprintf(outbuf + outlen, sizeof outbuf - outlen, fmt, ap);
+    va_end(ap);
+}
+static void show(const char *fmt, ...)
+{
+    char buf[256]; va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof buf, fmt, ap); va_end(ap);
+    printf("%s", buf); console_render();
+}
+
+/* ---- dumps -------------------------------------------------------------------------------------------- */
+typedef struct {
+    char name[32];
+    uint32_t rom_rdram, rom_dmem, rom_imem;    /* ROM addresses of the files (PI DMA source) */
+    uint32_t vi[14];
+    uint32_t dpc_current, sp_pc;
+    uint32_t task[16];
+    uint32_t *tab; uint32_t n_dmas, tab_bytes, n_write5;      /* v22: the task's SP DMA transfers (v24: one copy; the variant is built before each run) */
+} dump_t;
+static dump_t dumps[8]; static int n_dumps;
+DEFINE_RSP_UCODE(rsp_replay);
+DEFINE_RSP_UCODE(rsp_spin);
+#define TAB_CHUNK   0xC00u          /* bytes of the table in DMEM at a time */
+#define NEUTRAL_SZ  0x10000u
+static uint8_t *neutral;           /* v22: 64 KiB in a megabyte nothing else uses (0x480000) */
+enum { TAB_REAL, TAB_NEUTRAL, TAB_SKIP, TAB_DPEND, TAB_INPLACE, TAB_PAIRREF };
+static uint32_t *tab_work;         /* v24: the table the microcode reads (uncached, 32 KiB) */
+
+/* v22: <name>.dmas = the transfers of the task as the series v20 harness ran it with the 1 MiB FIFO and the RDP frozen:
+   big-endian pairs (bit 31 write | RDRAM address, (length - 1) << 16 | delay iterations), ended by a zero word */
+static int load_dmas(const char *name, dump_t *d)
+{
+    char path[64]; snprintf(path, sizeof path, "rom:/%s.dmas", name);
+    FILE *f = fopen(path, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    uint32_t bytes = ((uint32_t)sz + 8 + TAB_CHUNK - 1) / TAB_CHUNK * TAB_CHUNK + TAB_CHUNK;   /* whole chunks, zero-filled, one spare */
+    uint32_t *tmp = malloc(bytes); memset(tmp, 0, bytes);
+    if (fread(tmp, 1, sz, f) != (size_t)sz) { fclose(f); return 0; }
+    fclose(f);
+    d->tab_bytes = bytes; d->n_dmas = 0; d->n_write5 = 0; d->tab = tmp;
+    for (uint32_t i = 0; i < bytes / 4; i += 2)
+    {
+        uint32_t a = tmp[i];
+        if (!a) continue;
+        if (!(a & 0x40000000)) d->n_dmas++;
+        if ((a & 0x80000000) && ((a & 0xFFFFFF) >> 20) == 5) d->n_write5++;
+    }
+    return 1;
+}
+
+/* v24: the variant of the table for one run, written to tab_work */
+static void build_table(const dump_t *d, int variant)
+{
+    for (uint32_t i = 0; i < d->tab_bytes / 4; i += 2)
+    {
+        uint32_t a = d->tab[i], l = d->tab[i + 1], out = a;
+        if (a)
+        {
+            uint32_t addr = a & 0xFFFFFF, low = addr & 0xFFFF;
+            int out5 = (a & 0x80000000) && (addr >> 20) == 5;    /* the task's output: it went to 0x500000 onward, where the finished list now is */
+            if (variant == TAB_SKIP) out = a | 0x40000000;
+            else if (variant == TAB_NEUTRAL) { if (low >= NEUTRAL_SZ - 0x400) low -= 0x400; out = (a & 0xFF000000) | (PhysicalAddr(neutral) + low); }
+            else if (out5)
+            {
+                if (variant == TAB_REAL)         out = (a & 0xFF000000) | (addr + 0x80000);                 /* half a megabyte further on */
+                else if (variant == TAB_DPEND)   out = (a & 0xFF000000) | (addr + 0x80000) | 0x20000000;    /* the same, and DP_END written after it */
+                else if (variant == TAB_INPLACE) out = a | 0x10000000;                                      /* where the task wrote it: read, then written back */
+                else if (variant == TAB_PAIRREF) out = (a & 0xFF000000) | (addr + 0x80000) | 0x10000000;    /* the same pair half a megabyte further on */
+            }
+        }
+        tab_work[i] = out; tab_work[i + 1] = l;
+    }
+}
+
+
+static int load_meta(const char *name, dump_t *d)
+{
+    char path[64]; snprintf(path, sizeof path, "rom:/%s.meta", name);
+    FILE *f = fopen(path, "r"); if (!f) return 0;
+    char line[128];
+    while (fgets(line, sizeof line, f))
+    {
+        char key[32]; unsigned long v;
+        if (sscanf(line, "%31s %lx", key, &v) != 2) continue;
+        if (!strncmp(key, "vi", 2) && key[2] >= '0' && key[2] <= '9') { int r = atoi(key + 2); if (r < 14) d->vi[r] = v; }
+        else if (!strcmp(key, "dpc_current")) d->dpc_current = v;
+        else if (!strcmp(key, "sp_pc")) d->sp_pc = v;
+        else if (!strncmp(key, "task", 4)) { int w = atoi(key + 4); if (w < 16) d->task[w] = v; }
+    }
+    fclose(f);
+    snprintf(path, sizeof path, "rom:/%s.rdram", name); d->rom_rdram = dfs_rom_addr(path + 5);
+    snprintf(path, sizeof path, "rom:/%s.dmem", name);  d->rom_dmem = dfs_rom_addr(path + 5);
+    snprintf(path, sizeof path, "rom:/%s.imem", name);  d->rom_imem = dfs_rom_addr(path + 5);
+    strncpy(d->name, name, sizeof d->name - 1);
+    return d->rom_rdram && d->rom_dmem && d->rom_imem;
+}
+
+static uint32_t spbuf[2048] __attribute__((aligned(16)));
+
+/* the game's memory at the task start: RDRAM 0x400..0x3FFFFF (the exception vectors stay ours), DMEM, IMEM */
+static void restore(const dump_t *d)
+{
+    HW_SP_STATUS = SPSTAT_BROKE;                       /* set halt */
+    while (!(HW_SP_STATUS & SPSTAT_HALT)) {}
+    while (HW_SP_STATUS & 0x00C) {}                    /* DMA busy/full */
+    data_cache_hit_writeback_invalidate((void *)0x80000400, 0x400000 - 0x400);   /* no stale lines of the image region */
+    dma_read((void *)0x80000400, d->rom_rdram + 0x400, IMAGE_SIZE - 0x400);
+    dma_wait();
+    dma_read(spbuf, d->rom_dmem, 4096); dma_wait(); data_cache_hit_invalidate(spbuf, 4096);
+    for (int i = 0; i < 1024; i++) HW_SP_DMEM[i] = spbuf[i];
+    dma_read(spbuf, d->rom_imem, 4096); dma_wait(); data_cache_hit_invalidate(spbuf, 4096);
+    for (int i = 0; i < 1024; i++) HW_SP_IMEM[i] = spbuf[i];
+}
+
+/* ---- VI ------------------------------------------------------------------------------------------------- */
+/* After the title the ROM no longer uses libdragon's display (its display_get() waits on the RSP, which we take over).
+   The VI is programmed directly: during a run with the game's CTRL/WIDTH/X_SCALE (the bus load of the VI depends on
+   the AA mode, depth and line width) and the console's other timings; between runs with a status picture of ours:
+   one green bar per finished condition, blue when done, red on a timeout. */
+static uint32_t vi_console_regs[14];
+static uint16_t *status_fb;
+static void vi_save_console(void) { for (int r = 0; r < 14; r++) vi_console_regs[r] = REG(HW_VI_BASE + r * 4); }
+/* v28: on the console the VI stopped loading the bus for good in v25 (27th condition) and v27 (6th), not in v26. All
+   three switched it off and on again around every run, at any moment of the field. Here it is switched on ONCE, during
+   the vertical blanking, after all the rows that need it off; from then on only VI_ORIGIN is written (as a game does),
+   during the blanking too. */
+static int vi_running;
+static inline uint32_t vi_line(void) { return REG(HW_VI_BASE + 0x10) & 0x3FE; }
+static void tt_vi_wait_line(uint32_t line)                 /* at most 2 VI */
+{
+    uint32_t tw = get_ticks();
+    while (vi_line() != (line & 0x3FE) && (uint32_t)(get_ticks() - tw) < 1562500u) {}
+}
+static void tt_vi_origin(uint32_t origin)              /* written at the end of the picture: the next field shows it */
+{
+    if (!vi_running) return;
+    tt_vi_wait_line(516);
+    REG(HW_VI_BASE + 4 * 1) = origin;
+}
+static void vi_log_regs(const char *what)
+{
+    tprintf("# VI %s:", what);
+    for (int r = 0; r < 14; r++) tprintf(" %08lX", (unsigned long)REG(HW_VI_BASE + r * 4));
+    tprintf("\n");
+}
+static void tt_vi_switch_on(const uint32_t *regs, uint32_t origin, uint32_t ctrl)
+{
+    tt_vi_wait_line(516);
+    for (int r = 1; r < 14; r++) if (r != 4) REG(HW_VI_BASE + r * 4) = regs[r];
+    REG(HW_VI_BASE + 4 * 1) = origin;
+    HW_VI_CTRL = ctrl;
+    REG(HW_VI_BASE + 4 * 1) = origin;
+    vi_running = 1;
+}
+static void status_fill(int bars, uint16_t color)       /* v28: 32 pixels from the left edge, 24 lines from the top (overscan) */
+{
+    for (int i = 0; i < 320 * 240; i++) status_fb[i] = 0x0001;
+    for (int b = 0; b < bars && b < 110; b++)                /* v30: room for 110 conditions */
+        for (int y = 24 + (b / 10) * 18; y < 24 + (b / 10) * 18 + 13; y++)
+            for (int x = 32 + (b % 10) * 26; x < 32 + (b % 10) * 26 + 20; x++) status_fb[y * 320 + x] = color;
+}
+static void status_show(int bars, uint16_t color) { status_fill(bars, color); tt_vi_origin(PhysicalAddr(status_fb)); }
+
+/* ---- CPU load ------------------------------------------------------------------------------------------ */
+static uint32_t *chasebuf;
+static void build_chase(void)
+{
+    for (int i = 0; i < 4096; i++) { int next = (i * 1061 + 1) & 4095; chasebuf[i * 4] = (uint32_t)(uintptr_t)&chasebuf[next * 4]; }
+    data_cache_hit_writeback_invalidate(chasebuf, 65536);
+}
+static inline uint32_t *chase16(uint32_t *p) { for (int i = 0; i < 16; i++) p = (uint32_t *)(uintptr_t)*(volatile uint32_t *)p; return p; }
+
+/* v23: is the VI really fetching? 4096 dependent line fills with the RDP idle take 4% or more longer when it is
+   (rdp_timing v56 / v57: +8 to 11% in the 320x240 modes). v22's console run had the VI without effect in every
+   "game" row but those of the game's own FIFO. */
+static uint32_t probe_off;
+static uint32_t vi_probe(void)
+{
+    uint32_t *p = chasebuf;
+    data_cache_hit_writeback_invalidate(chasebuf, 65536);
+    uint32_t t0 = get_ticks();
+    for (int i = 0; i < 256; i++) p = chase16(p);
+    uint32_t t = get_ticks() - t0;
+    data_cache_hit_writeback_invalidate(chasebuf, 65536);
+    return t;
+}
+/* v25: what the VI shows during the run, and whether the AI plays. The replays up to v24 showed our status picture (megabyte 7,
+   which the task never touches); in the game the VI shows the game's other frame buffer, in a megabyte the task's
+   textures and vertices are read from. Compared frame by frame with the game's own log (bar_tasklog, CPU waiting), the
+   same task takes 0.025 to 0.04 VI longer in the game than in the v24 replay; the emulator has 0.004.
+     game              v24's row: the game's CTRL / WIDTH / X_SCALE, the console's other timings, our picture (megabyte 7)
+     game_own          the same, the VI showing what it showed in the game (the dumped VI_ORIGIN)
+     game_own_allregs  all the dumped VI registers
+     game_colour       the VI showing the frame buffer the task draws into
+     game_z            the VI showing the depth buffer
+     game_mb5          the VI showing megabyte 5 (nothing there)
+     game_mb0          the VI showing megabyte 0 (the game's output FIFO and code are there)
+     game+ai, game_own+ai   the AI playing silence at 22047 Hz from the game's three audio buffers (megabyte 0) */
+enum { W_OURS, W_OWN, W_COLOUR, W_Z, W_MB5, W_MB0 };
+typedef struct { const char *name; int on, where, allregs, ai, line, quiet, spin; uint32_t reg; int mode, load, place; uint32_t gap; } vivar_t;
+/* v30: CPU bus traffic beside the task, without a register read in the waiting loop (v29: every read of an SP / DP /
+   VI / AI / PI register holds the RDP up for 0.6 clocks, so the polling loops of v21 to v28 cost the task 2%, and the
+   "increase by the load" of their chase rows was measured against an idle row that carried this cost).
+   Every row: the VI showing what the game showed, the AI playing, start on half-line 44, the end of the RSP (and, for
+   +bigfifo+frozen, of the RDP) seen as an interrupt in the Cause register.
+     load   _data<m>  one data cache line fill per round from megabyte m (0 = the game's code, FIFO and display list,
+                      1 / 2 = its frame buffers, 3 = its depth buffer, 4 = unused)
+            _instr4   one instruction cache line fill per round (megabyte 4)
+            _store4   one store to an uncached line per round (fill, and a write-back when the line is evicted; megabyte 4)
+            _g250     a pause of 125 Count ticks (250 CPU cycles) after each
+     cpu column: idle = the game's 8 KiB FIFO, the load until the RSP is done (t_sp);
+                 idle+bigfifo+frozen = a 1 MiB FIFO and the RDP frozen: the load beside the RSP alone (t_sp), then,
+                 from half-line 44 again, beside the RDP alone (t_dp, t_end) */
+enum { SPIN_NO, SPIN_SP_GAME, SPIN_CAUSE, SPIN_REG };
+enum { L_NONE, L_DATA, L_INSTR, L_STORE };
+#define ROW(n, mode, load, place, gap) { "game_own+ai_l44" n, 1, W_OWN, 0, 1, 44, 1, SPIN_CAUSE, 0, mode, load, place, gap }
+static const vivar_t vivars[] = {
+    ROW("", 0, L_NONE, 0, 0), ROW("_data4", 0, L_DATA, 4, 0), ROW("_data4_g250", 0, L_DATA, 4, 125), ROW("_data0", 0, L_DATA, 0, 0), ROW("_data0_g250", 0, L_DATA, 0, 125),
+    ROW("_instr4", 0, L_INSTR, 4, 0), ROW("_instr4_g250", 0, L_INSTR, 4, 125), ROW("_store4", 0, L_STORE, 4, 0),
+    ROW("_data1", 0, L_DATA, 1, 0), ROW("_data2", 0, L_DATA, 2, 0), ROW("_data3", 0, L_DATA, 3, 0),
+    ROW("", 2, L_NONE, 0, 0), ROW("_data4", 2, L_DATA, 4, 0), ROW("_data4_g250", 2, L_DATA, 4, 125), ROW("_data0", 2, L_DATA, 0, 0),
+    ROW("_instr4", 2, L_INSTR, 4, 0), ROW("_store4", 2, L_STORE, 4, 0),
+};
+static const int var_phase[] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2 };
+/* the load: until the interrupt shows in the Cause register. No bus access but the load itself (the loop runs from the
+   instruction cache, its variables are in registers). Returns the Count at the end, *count = loads done.
+   Data: a word every 0x1010 bytes through the megabyte (cached address): the 8 KiB data cache never has the line.
+   Instructions: a call of a "jr ra" every 0x2020 bytes through 0x400000 to 0x47FFFF. Stores: a word every 0x1010
+   bytes through 0x480000 to 0x4FFFFF. */
+static void build_stubs(void)
+{
+    volatile uint32_t *p = (volatile uint32_t *)0xA0400000;
+    for (uint32_t i = 0; i < 0x80000 / 4; i += 8) { p[i] = 0x03E00008; p[i + 1] = 0; }     /* jr ra ; nop at the start of every 32-byte line */
+    for (uint32_t i = 0x80000 / 4; i < 0x100000 / 4; i++) p[i] = 0;
+}
+static uint32_t __attribute__((noinline)) load_wait(int kind, int place, uint32_t gap, uint32_t *count)
+{
+    uint32_t n = 0, acc = 0;
+    uint32_t base = 0x80000000u + ((uint32_t)place << 20);
+    for (;;)
+    {
+        if (C0_CAUSE() & 0x400) break;
+        if (kind == L_DATA) acc += *(volatile uint32_t *)(base + ((n * 0x1010u) & 0xFFFF0u));
+        else if (kind == L_STORE) *(volatile uint32_t *)(0x80480000u + ((n * 0x1010u) & 0x7FFF0u)) = n;
+        else if (kind == L_INSTR) ((void (*)(void))(0x80400000u + ((n * 0x2020u) & 0x7FFE0u)))();
+        n++;
+        if (gap) { uint32_t t = C0_COUNT(); while ((uint32_t)(C0_COUNT() - t) < gap && !(C0_CAUSE() & 0x400)) {} }
+    }
+    uint32_t c = C0_COUNT();
+    *count = n + (acc & 0);
+    return c;
+}
+/* the wait itself; returns the Count when the RSP was seen done, *rounds = how often the loop went round */
+static uint32_t __attribute__((noinline, unused)) spin_wait(int kind, uint32_t reg, uint32_t *rounds)
+{
+    uint32_t t = C0_COUNT() + 7812, n = 0;               /* as the logger: 0.01 VI on the Count first (the status write takes effect a little later) */
+    while ((int32_t)(C0_COUNT() - t) < 0) {}
+    if (kind == SPIN_SP_GAME)
+        __asm__ volatile (".set push\n.set noreorder\n1: lw $8, 0(%1)\n addiu %0, %0, 1\n andi $8, $8, 1\n beqz $8, 1b\n nop\n.set pop" : "+r"(n) : "r"(reg) : "$8");
+    else if (kind == SPIN_CAUSE)
+        __asm__ volatile (".set push\n.set noreorder\n1: mfc0 $9, $13\n addiu %0, %0, 1\n andi $9, $9, 0x400\n beqz $9, 1b\n nop\n.set pop" : "+r"(n) : : "$9");
+    else
+        __asm__ volatile (".set push\n.set noreorder\n1: lw $8, 0(%1)\n mfc0 $9, $13\n addiu %0, %0, 1\n andi $9, $9, 0x400\n beqz $9, 1b\n nop\n.set pop" : "+r"(n) : "r"(reg) : "$8", "$9");
+    uint32_t c = C0_COUNT();
+    *rounds = n;
+    return c;
+}
+static const vivar_t *cur_var = &vivars[0];
+static uint32_t vi_origin_of(const dump_t *d, int where)
+{
+    uint32_t own = d->vi[1] & 0xFFFFFF;                 /* Beetle Adventure Racing: frame buffers at 0x1DA800 and 0x200000, depth buffer at 0x3DA800 */
+    switch (where)
+    {
+    case W_OWN:    return own;
+    case W_COLOUR: return (own >> 20) == 2 ? 0x1DAA80 : 0x200280;
+    case W_Z:      return 0x3DAA80;
+    case W_MB5:    return 0x580280;
+    case W_MB0:    return 0x040280;
+    default:       return PhysicalAddr(status_fb);
+    }
+}
+/* the one switch-on: the console's timings with the game's CTRL / WIDTH / X_SCALE (the bus load of the VI depends on the
+   AA mode, depth and line width), showing our status picture. Confirmed by the probe, taken inside the picture. */
+static uint32_t vi_probe_in_picture(void) { tt_vi_wait_line(100); return vi_probe(); }      /* 2.2 ms = 70 half-lines: 100 to 170 */
+static int vi_probe_ok(uint32_t p) { return (uint64_t)p * 100 >= (uint64_t)probe_off * 102; }
+static int vi_bring_up(const dump_t *d)                 /* attempts needed; 0 = not running */
+{
+    uint32_t r[14];
+    memcpy(r, vi_console_regs, sizeof r); r[2] = d->vi[2]; r[12] = d->vi[12];
+    for (int attempt = 1; attempt <= 5; attempt++)
+    {
+        if (attempt > 1)
+        {
+            /* it did not come up: off during the blanking, three fields of rest (attempt 4 on: libdragon sets the VI up and closes it again first) */
+            tt_vi_wait_line(516); HW_VI_CTRL = 0; vi_running = 0;
+            if (attempt >= 4) { enable_interrupts(); set_VI_interrupt(1, vi_console_regs[3]); display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE); wait_ms(200); display_close(); set_VI_interrupt(0, 0); wait_ms(60); disable_interrupts(); }
+            { uint32_t tw = get_ticks(); while ((uint32_t)(get_ticks() - tw) < 3 * 781250u) {} }
+        }
+        tt_vi_switch_on(r, PhysicalAddr(status_fb), d->vi[0]);
+        { uint32_t tw = get_ticks(); while ((uint32_t)(get_ticks() - tw) < 2 * 781250u) {} }
+        uint32_t p = vi_probe_in_picture();
+        tprintf("# VI switch-on attempt %d: probe %lu (off %lu)\n", attempt, (unsigned long)p, (unsigned long)probe_off);
+        vi_log_regs("registers after the switch-on");
+        if (vi_probe_ok(p)) return attempt;
+    }
+    return 0;
+}
+/* the AI as the game runs it: 22047 Hz, 16-bit stereo, buffers of about 1472 bytes at 0x07EB10 / 0x07F590 / 0x080010 in turn */
+static const uint32_t ai_bufs[3] = { 0x07EB10, 0x07F590, 0x080010 }; static int ai_next;
+/* v30: 2944 bytes per buffer (4 VI for two), so that the AI plays through the longest row; the rate is what loads the bus */
+static void ai_feed(void) { if (!(HW_AI_STATUS & 0x80000000u)) { HW_AI_DRAM_ADDR = ai_bufs[ai_next]; HW_AI_LEN = 2944; ai_next = (ai_next + 1) % 2; } }
+static void ai_on(void)
+{
+    static const uint32_t vclk[3] = { 49656530, 48681812, 48628316 };       /* PAL, NTSC, MPAL */
+    memset((void *)0xA007EB10, 0, 0x1B00);              /* silence (the dump holds the game's samples; the graphics task does not read them) */
+    HW_AI_DACRATE = vclk[get_tv_type() % 3] / 22047 - 1;
+    HW_AI_BITRATE = 15;
+    HW_AI_CONTROL = 1;
+    ai_next = 0; ai_feed(); ai_feed();
+}
+static void ai_off(void)
+{
+    uint32_t t0 = get_ticks();                          /* v26: let it play out what it has (at most 33 ms), then switch the DMA off */
+    while ((HW_AI_STATUS & 0x40000000u) && (uint32_t)(get_ticks() - t0) < 46875000u / 4) {}
+    HW_AI_CONTROL = 0;
+    HW_AI_STATUS = 0;                                   /* acknowledge the AI interrupt */
+}
+
+/* ---- the measurement ------------------------------------------------------------------------------------ */
+static int rdp_dead;
+static const char *const mode_names[] = { "", "+bigfifo", "+bigfifo+frozen", "+replay", "+replay_neutral", "+replay_skip", "+rsp_spin", "+replay_dpend", "+replay_inplace", "+replay_pairref" };
+#define EV_MAX 64
+static void run_task(const dump_t *d, int vi_on, int cpu, int run, int mode)
+{
+    restore(d);
+    if (mode)
+    {
+        /* a 1 MiB output FIFO in the expansion memory: F3DEX2 never has to wait for the RDP to free space */
+        HW_SP_DMEM[0xFC0 / 4 + 10] = 0x00500000;              /* OSTask output_buff */
+        HW_SP_DMEM[0xFC0 / 4 + 11] = 0x00600000;              /* OSTask output_buff_size (the end address, as F3DEX2 uses it) */
+        *(volatile uint32_t *)0xA05FFFF8 = 0x00600000;        /* in case the microcode reads the size through it */
+    }
+    uint32_t probe = 0; int attempts = 1;
+    if (cur_var->on)
+    {
+        tt_vi_origin(vi_origin_of(d, cur_var->where));  /* v28: nothing but the origin changes; the VI is never switched off */
+        probe = vi_probe_in_picture();
+        if (!vi_probe_ok(probe))
+        {
+            static int logged;
+            if (logged < 8) { logged++; tprintf("# VI probe %lu below 1.02 x %lu before %s %s run %d\n", (unsigned long)probe, (unsigned long)probe_off, d->name, cur_var->name, run); vi_log_regs("registers with the probe failing"); }
+            attempts = 0;
+        }
+    }
+    else probe = vi_probe();
+    uint32_t vi_ctrl_rb = HW_VI_CTRL, vi_line_a = REG(HW_VI_BASE + 0x10), vi_org_rb = REG(HW_VI_BASE + 4);   /* what the VI says about itself after the probe */
+    uint32_t vi_line_b = 0;
+    /* RDP: idle, no leftover range (START = END = where the previous frame ended), counters cleared */
+    HW_DPC_STATUS = 0x001 | 0x004 | 0x010 | 0x3C0;        /* clear xbus, clear freeze, clear flush, clear tmem/pipe/buf/clock counters */
+    HW_DPC_START = mode ? 0x00500000 : d->dpc_current; HW_DPC_END = mode ? 0x00500000 : d->dpc_current;
+    if (mode >= 2) HW_DPC_STATUS = 0x008;                  /* set freeze: the RDP does not fetch until the RSP is done */
+    HW_MI_MODE = MI_CLEAR_DP_INT;
+    HW_SP_STATUS = 0x008 | 0x004;                          /* clear SP interrupt, clear broke */
+    HW_SP_PC = d->sp_pc;
+    uint32_t *cp = chasebuf, loads = 0;
+    uint32_t t_sp = 0, t_dp = 0, dp_count = 0, status_at_sp = 0, t_rsp_alone = 0; int replaying = 0;
+    /* v21: DPC_END (what the RSP has handed over) and DPC_CURRENT (what the RDP has fetched) followed through the FIFO's wraps */
+    uint32_t buf_start = mode ? 0x00500000 : (d->task[10] & 0xFFFFFF);
+    uint32_t last_end = mode ? 0x00500000 : (d->dpc_current & 0xFFFFFF), last_cur = last_end, wrap_end = last_end;
+    uint32_t produced = 0, consumed = 0, flushes = 0, wraps = 0, t_first = 0, starved = 0, last_now = 0, next_sample = TR_PERIOD;
+    static uint32_t tr_rsp[TR_MAX], tr_rdp[TR_MAX]; int ns = 0;
+    static uint32_t ev_t[EV_MAX], ev_b[EV_MAX], ev_c[EV_MAX]; int ne = 0, in_st = 0; uint32_t st_t0 = 0;
+    if (cur_var->ai) ai_on();
+    if (cur_var->line >= 0) tt_vi_wait_line(cur_var->line);  /* v27: the task starts on this half-line */
+    vi_line_b = REG(HW_VI_BASE + 0x10);                    /* v28: VI_V_CURRENT at the go */
+    uint32_t mi_mask = REG(0xA430000C), rounds = 0;
+    if (cur_var->spin) { REG(0xA430000C) = 0x555; REG(0xA430000C) = 0x002; }   /* v29: only the SP interrupt reaches the CPU's Cause register */
+    uint32_t t0 = get_ticks();
+    HW_SP_STATUS = cur_var->spin ? 0x101 : 0x001;          /* clear halt: go (v29, spin rows: and interrupt on break, as the game sets it) */
+    uint32_t rounds2 = 0;
+    if (cur_var->spin)
+    {
+        t_sp = load_wait(cur_var->load, cur_var->place, cur_var->gap, &rounds) - t0; status_at_sp = HW_DPC_STATUS; loads = rounds;
+        if (mode == 2)
+        {
+            /* the RSP alone is done. The RDP alone, with the same load: from half-line 44 again, the AI refilled */
+            HW_SP_STATUS = 0x008;
+            REG(0xA430000C) = 0x555; REG(0xA430000C) = 0x800;      /* now only the DP interrupt reaches the Cause register */
+            ai_feed(); ai_feed();
+            tt_vi_wait_line(cur_var->line);
+            HW_DPC_STATUS = 0x3C0; HW_DPC_STATUS = 0x004; t0 = get_ticks();
+            t_dp = load_wait(cur_var->load, cur_var->place, cur_var->gap, &rounds2) - t0;
+        }
+    }
+    for (;;)
+    {
+        uint32_t now = get_ticks() - t0;
+        if (!t_sp && (HW_SP_STATUS & SPSTAT_HALT))
+        {
+            t_sp = now; status_at_sp = HW_DPC_STATUS;
+            if (mode >= 3 && !replaying)
+            {
+                /* v22: the list is complete and the RDP still frozen. Load the replay microcode and the first part of
+                   the table, then start the replay and the RDP together: the RDP alone plus the task's transfers */
+                while (HW_SP_STATUS & 0x00C) {}
+                if (mode != 6)
+                {
+                    static const int variants[] = { TAB_REAL, TAB_NEUTRAL, TAB_SKIP, 0, TAB_DPEND, TAB_INPLACE, TAB_PAIRREF };
+                    const uint32_t *tab = tab_work;
+                    build_table(d, variants[mode - 3]);
+                    HW_SP_DMEM[0xFF4 / 4] = HW_DPC_END;      /* v24: what a +replay_dpend entry writes to DP_END: the END the RDP already has */
+                    uint32_t code_words = ((uint8_t *)rsp_replay.code_end - rsp_replay.code + 3) / 4;
+                    for (uint32_t i = 0; i < code_words; i++) HW_SP_IMEM[i] = ((uint32_t *)rsp_replay.code)[i];
+                    for (uint32_t i = 0; i < TAB_CHUNK / 4; i++) HW_SP_DMEM[i] = tab[i];
+                    HW_SP_DMEM[0xFF8 / 4] = PhysicalAddr(tab) + TAB_CHUNK;
+                }
+                else
+                {
+                    /* v23: the RSP busy for as long as the task ran, without a transfer: an empty loop, or one reading a register */
+                    uint32_t code_words = ((uint8_t *)rsp_spin.code_end - rsp_spin.code + 3) / 4;
+                    for (uint32_t i = 0; i < code_words; i++) HW_SP_IMEM[i] = ((uint32_t *)rsp_spin.code)[i];
+                    uint32_t cycles = (uint32_t)((uint64_t)t_sp * 4 / 3);          /* COP0 ticks -> RSP cycles */
+                    HW_SP_DMEM[0] = cycles / 3;
+                    HW_SP_DMEM[1] = 0;
+                }
+                HW_SP_STATUS = 0x008 | 0x004;
+                HW_SP_PC = 0;
+                t_rsp_alone = t_sp; t_sp = 0; replaying = 1;
+                HW_DPC_STATUS = 0x3C0; HW_DPC_STATUS = 0x004; t0 = get_ticks();
+                HW_SP_STATUS = 0x001;
+                continue;
+            }
+            if (mode == 2) { HW_DPC_STATUS = 0x3C0; HW_DPC_STATUS = 0x004; t0 = get_ticks(); }
+        }   /* frozen: clear the counters and unfreeze; t_dp then counts from here (the RDP alone) */
+        if (HW_MI_INTR & MI_INTR_DP) { if (!t_dp) t_dp = now; dp_count++; HW_MI_MODE = MI_CLEAR_DP_INT; }
+        if (mode < 2 && !cur_var->quiet)
+        {
+            uint32_t end = HW_DPC_END & 0xFFFFFF, cur = HW_DPC_CURRENT & 0xFFFFFF;
+            if (end != last_end)
+            {
+                if (end > last_end) produced += end - last_end; else { wraps++; wrap_end = last_end; produced += end - buf_start; }
+                flushes++; if (!t_first) t_first = now; last_end = end;
+            }
+            /* v24: the stretches during which the RDP has fetched everything handed over (it waits for the RSP) */
+            if (!t_sp && t_first)
+            {
+                if (cur == end) { if (!in_st) { in_st = 1; st_t0 = now; } }
+                else if (in_st) { in_st = 0; if (ne < EV_MAX) { ev_t[ne] = st_t0; ev_c[ne] = now - st_t0; ev_b[ne] = consumed; ne++; } }
+            }
+            if (cur != last_cur)
+            {
+                if (cur > last_cur) consumed += cur - last_cur; else consumed += (wrap_end > last_cur ? wrap_end - last_cur : 0) + (cur - buf_start);
+                last_cur = cur;
+            }
+            if (!t_sp && t_first && cur == end) starved += now - last_now;     /* the RDP has fetched everything the RSP has handed over */
+            last_now = now;
+            if (now >= next_sample && ns < TR_MAX) { tr_rsp[ns] = produced; tr_rdp[ns] = consumed; ns++; next_sample += TR_PERIOD; }
+        }
+        if (t_sp && t_dp && !(HW_DPC_STATUS & 0x160)) break;   /* RSP halted, DP interrupt seen, RDP not busy (start pending/pipe/cmd busy clear) */
+        if (now > TIMEOUT_TICKS) { if (!t_sp) HW_SP_STATUS = SPSTAT_BROKE; rdp_dead = !t_dp; break; }
+        if (cpu) { cp = chase16(cp); loads += 16; }
+        if (cur_var->ai) ai_feed();
+    }
+    uint32_t t_end = get_ticks() - t0;
+    if (cur_var->spin)
+    {
+        HW_SP_STATUS = 0x008 | 0x080;                      /* clear the SP interrupt and the interrupt on break */
+        REG(0xA430000C) = 0x555;
+        for (int i = 0; i < 6; i++) if (mi_mask & (1u << i)) REG(0xA430000C) = 2u << (2 * i);
+    }
+    uint32_t clock = HW_DPC_CLOCK & 0xFFFFFF, tmem = HW_DPC_TMEM & 0xFFFFFF, pipe = HW_DPC_PIPEBUSY & 0xFFFFFF, bufb = HW_DPC_BUFBUSY & 0xFFFFFF;
+    if (cur_var->ai) ai_off();
+    uint32_t probe_after = cur_var->on ? vi_probe_in_picture() : vi_probe();   /* is the VI still fetching after the run? */
+    tprintf("T\t%s\t%s\t%s%s\t%d\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%08lX\t%lu\t%d\t%lu\t%lu\t%lu\t%lu\t%04lX\t%06lX\t%lu\t%lu\n", d->name, cur_var->name, cpu ? "chase" : "idle", mode_names[mode], run,
+            (unsigned long)t_sp, (unsigned long)t_dp, (unsigned long)t_end, (unsigned long)dp_count, (unsigned long)clock, (unsigned long)loads,
+            (unsigned long)HW_DPC_CURRENT, (unsigned long)(mode >= 3 ? t_rsp_alone : status_at_sp), (unsigned long)probe, attempts, (unsigned long)tmem, (unsigned long)pipe, (unsigned long)bufb,
+            (unsigned long)probe_after, (unsigned long)vi_ctrl_rb, (unsigned long)vi_org_rb, (unsigned long)vi_line_a, (unsigned long)vi_line_b);
+    if (cur_var->spin) tprintf("L\t%s\t%s\t%s%s\t%d\t%lu\t%lu\n", d->name, cur_var->name, cpu ? "chase" : "idle", mode_names[mode], run, (unsigned long)rounds, (unsigned long)rounds2);
+    if (mode < 2 && !cur_var->quiet)
+    {
+        tprintf("U\t%s\t%s\t%s%s\t%d\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\n", d->name, cur_var->name, cpu ? "chase" : "idle", mode == 1 ? "+bigfifo" : "", run,
+                (unsigned long)t_first, (unsigned long)starved, (unsigned long)flushes, (unsigned long)wraps, (unsigned long)produced, (unsigned long)consumed);
+        if (run == RUNS - 1 && mode == 1)
+        {
+            tprintf("E\t%s\t%s\t%d", d->name, cur_var->name, ne);
+            for (int i = 0; i < ne; i++) tprintf("\t%lu:%lu:%lu", (unsigned long)ev_t[i], (unsigned long)ev_c[i], (unsigned long)ev_b[i]);
+            if (in_st) tprintf("\t%lu:open:%lu", (unsigned long)st_t0, (unsigned long)consumed);
+            tprintf("\n");
+        }
+        if (run == RUNS - 1)
+        {
+            tprintf("TR\t%s\t%s\t%s%s\t%d", d->name, cur_var->name, cpu ? "chase" : "idle", mode == 1 ? "+bigfifo" : "", ns);
+            for (int i = 0; i < ns; i++) tprintf("\t%lu/%lu", (unsigned long)tr_rsp[i], (unsigned long)tr_rdp[i]);
+            tprintf("\n");
+        }
+    }
+    tt_vi_origin(PhysicalAddr(status_fb));             /* back to the status picture; the VI stays on */
+}
+
+static int save_to_sd(void)
+{
+    static int sd_ok = -1; static char path[64];
+    if (sd_ok < 0) { if (!debug_init_sdfs("sd:/", -1)) { sd_ok = 0; return 0; } mkdir("sd:/rdp_timing", 0777); struct stat st; for (int n = 1; n < 1000; n++) { snprintf(path, sizeof path, "sd:/rdp_timing/task_timing_v" VERSION "_%03d.txt", n); if (stat(path, &st) != 0) break; } sd_ok = 1; }
+    if (!sd_ok) return 0;
+    FILE *f = fopen(path, "w"); if (!f) return 0;
+    int ok = fwrite(outbuf, 1, outlen, f) == outlen; fclose(f);
+    return ok;
+}
+
+int main(void)
+{
+    debug_init_usblog();
+    debug_init_isviewer();
+    display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE);
+    console_init();
+    console_set_render_mode(RENDER_MANUAL);
+    static const char *const tv[] = { "PAL", "NTSC", "MPAL" };
+    show("TASK TIMING v" VERSION "  %s  %d MiB\n", tv[get_tv_type() % 3], get_memory_size() >> 20);
+    wait_ms(100);
+    vi_save_console();
+    if (get_memory_size() < 0x800000) { show("needs 8 MiB\n"); for (;;) {} }
+    chasebuf = memalign(16, 65536);   /* cached: every load of the chase misses */
+    build_chase();
+    build_stubs();
+    if (dfs_init(DFS_DEFAULT_LOCATION) != DFS_ESUCCESS) { show("no filesystem\n"); for (;;) {} }
+    /* v23: allocated before the tables so that it is where v21 had it. v22 allocated it after them (about 0x3C000 higher) and
+       on the console the VI then had no effect on the RDP after its first switch-off; v21, with this placement, never lost it */
+    status_fb = malloc_uncached_aligned(64, 320 * 240 * 2);
+    /* v21: Beetle Adventure Racing (J) intro, first scene, named by the Sync_Full index of the frame's list in the series v18 harness:
+       s1716 / s1727 / s1745 light frames (s1727's list is rdp_timing's bar_i2274), s1767 (bar_i2314), s1772 (bar_2316, the frame of v20b), s1905 a late, heavy one */
+    static const char *const names[] = { "bar_s1716", "bar_s1727", "bar_s1745", "bar_s1767", "bar_s1772", "bar_s1905" };
+    tab_work = malloc_uncached_aligned(16, 32768);
+    neutral = (uint8_t *)0xA0480000;   /* megabyte 4: not the game's image (0 to 3), not the 1 MiB FIFO (5), not ours (6, 7: our status picture, which the VI shows, is there) */
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) if (load_meta(names[i], &dumps[n_dumps])) { load_dmas(names[i], &dumps[n_dumps]); n_dumps++; }
+    show("%d dumps\n", n_dumps);
+    show("results go to the SD card.\nthe screen shows one green bar per finished condition (it flickers: the VI shows the game's picture during a run); blue when done, red on a timeout\n");
+    wait_ms(4000);
+    display_close();
+    /* v28: after display_close libdragon's vertical-blank handler stays installed and, on every VI interrupt taken, writes
+       VI_H_VIDEO = 0 and sets the AA bits of VI_CTRL ("blank mode", src/vi.c). Up to v27 that blanked our status picture
+       whenever interrupts were enabled (the black screen); the runs themselves rewrote every register with interrupts
+       off. The VI interrupt is masked from here on. */
+    set_VI_interrupt(0, 0);
+    wait_ms(100);
+    status_fill(0, 0x07C1);
+
+    tprintf("# task_timing v" VERSION " - a game's RSP graphics task (F3DEX2, display list, RDRAM image dumped from ares) replayed on the console; v22: and its SP DMA transfers alone beside the RDP; v23: the VI checked to be running, the RSP merely busy beside the RDP; v24: DP_END writes and output written in place\n# tv_type\t%s\n# memory_size\t%d\n# runs_per_case\t%d\n", tv[get_tv_type() % 3], get_memory_size(), RUNS);
+    tprintf("# T lines: dump, vi (game = the dumped VI registers; vi_off), cpu (idle = polling; chase = 16 dependent line fills per poll), run, t_sp (COP0 ticks from SP go to RSP halt; 46.875 MHz, 1 VI = 781250), t_dp (to the DP interrupt), t_end (RSP halted and RDP idle), DP interrupts, DPC_CLOCK (counters cleared at start; wraps at 2^24), chase loads, DPC_CURRENT at the end, DPC_STATUS when the RSP halted\n");
+    tprintf("# cpu column suffixes: +bigfifo = the OSTask output FIFO moved to a 1 MiB buffer at 0x500000 (the RSP never waits for the RDP; both run free); +bigfifo+frozen = the same with the RDP frozen while the RSP runs (t_sp = the RSP alone), then unfrozen with the counters cleared (t_dp/t_end/clock = the RDP alone, measured from the unfreeze)\n");
+    tprintf("# U lines (v21): dump, vi, cpu, run, ticks to the first DPC_END write, ticks before the RSP halted during which DPC_CURRENT == DPC_END (the RDP had fetched all the RSP had handed over), DPC_END writes seen, FIFO wraps, bytes handed over, bytes fetched\n");
+    tprintf("# TR lines (v21, last run of each condition): dump, vi, cpu, samples, then every %u ticks (1/50 VI): bytes the RSP has handed over (DPC_END) / bytes the RDP has fetched (DPC_CURRENT), both followed through the wraps of the 8 KiB FIFO by the CPU's polling loop\n", TR_PERIOD);
+    tprintf("# v22: cpu column suffixes +replay / +replay_neutral / +replay_skip = the task run with the 1 MiB FIFO and the RDP frozen, then the RDP unfrozen (counters cleared) together with a small microcode that repeats the task's SP DMA transfers from a table (address, length, direction, pause since the previous transfer; recorded in the series v20 harness): +replay at the task's own addresses (its output, which went to 0x500000 onward, is written 0x80000 further on), +replay_neutral all of them in 64 KiB at %06lX, +replay_skip the pauses and the table's own DMAs (3 KiB each) without the transfers. For these rows t_sp = the replay's duration and the last column = the RSP alone (ticks) of the run that made the list\n", (unsigned long)PhysicalAddr(neutral));
+    for (int i = 0; i < n_dumps; i++) tprintf("# %s: %lu transfers in the table (%lu of them writes to 0x5xxxxx), table %lu bytes\n", dumps[i].name, (unsigned long)dumps[i].n_dmas, (unsigned long)dumps[i].n_write5, (unsigned long)dumps[i].tab_bytes);
+    tprintf("# v24: the table the microcode reads is at %06lX. cpu column suffixes +replay_dpend = as +replay, and after each of the task's output writes the microcode writes DP_END (the value it already has); +replay_inplace = the output writes go where the task put them (each is first read, then written back, so the list stays as it is); +replay_pairref = the same read + write pairs 0x80000 further on (the reference for +replay_inplace)\n", (unsigned long)PhysicalAddr(tab_work));
+    tprintf("# E lines (v24, last run of +bigfifo): dump, vi, count, then the first %d stretches during which DPC_CURRENT == DPC_END before the RSP halted (the RDP waits for the RSP): ticks at its start : its length in ticks : bytes the RDP had fetched (the U line's second number is the sum of all of them)\n", EV_MAX);
+    disable_interrupts(); probe_off = vi_probe(); probe_off = vi_probe(); enable_interrupts();
+    vi_log_regs("registers after display_close (VI off)");
+    tprintf("# v25: the vi column = what the VI shows and whether the AI plays: game = v24's row (the game's CTRL / WIDTH / X_SCALE, our status picture); game_own = the VI showing what it showed in the game (the dumped VI_ORIGIN); game_own_allregs = all the dumped VI registers; "
+            "game_colour = the frame buffer the task draws into; game_z = the depth buffer (0x3DAA80); game_mb5 = 0x580280 (nothing there); game_mb0 = 0x040280 (the megabyte of the game's output FIFO); +ai = the AI playing silence at 22047 Hz from 0x07EB10 / 0x07F590 / 0x080010 (1472 bytes each, as the game). "
+            "Only the game's own 8 KiB FIFO with the CPU polling. Three more columns at the end of a T line: DPC_TMEM, DPC_PIPEBUSY, DPC_BUFBUSY\n");
+    tprintf("# v26: the +ai rows come after all the others (v25 lost the VI on the console after its first AI condition), the AI plays out before its DMA is switched off, two more attempts to start the VI (5, 6: after a libdragon display_init / display_close). "
+            "Five more columns: VI probe after the run, VI_CTRL and VI_ORIGIN read back before the run, VI_V_CURRENT then and 1 ms later\n");
+    tprintf("# v27: the vi column ends in _l<half-line> when the task was started on that half-line of the VI's field (waiting for VI_V_CURRENT just before the go); the picture is half-lines 37 to 511. The game starts its task near half-line 44\n");
+    tprintf("# v28: the VI is not switched off and on around the runs any more. Phase 0: every task with the VI off (as libdragon's display_close leaves it). Then the VI is switched on once, during the vertical blanking (the console's timings, the game's CTRL / WIDTH / X_SCALE), and stays on: "
+            "before a run VI_ORIGIN is set to what the game showed (written on half-line 516), after it back to the status picture. The probe is taken on half-lines 100 to 170 (inside the picture). Every VI row starts on a half-line (_l<n>). The VI interrupt is masked after display_close (libdragon's handler would write VI_H_VIDEO = 0 on every interrupt). "
+            "_quiet = the polling loop reads SP_STATUS, MI_INTR and AI_STATUS only (no DPC_END / DPC_CURRENT; no U / TR line). The last two columns of a T line: VI_V_CURRENT after the probe and at the go. attempts 0 = the probe before the run was below 1.02 x the VI-off value: ignore the row\n");
+    tprintf("# v30: every row is game_own+ai_l44 (the VI showing what the game showed, the AI playing (2944 bytes per buffer), start on half-line 44) and waits without a register read: the end shows as an interrupt in the Cause register. The vi column's suffix = the CPU load beside the task: "
+            "_data<m> = one data cache line fill per round from megabyte m (0 = the game's code, FIFO and list, 1 / 2 = its frame buffers, 3 = its depth buffer, 4 = unused); _instr4 = one instruction cache line fill per round; _store4 = one store to a line not in the cache per round; _g250 = 125 Count ticks of pause after each. "
+            "cpu column idle = the game's 8 KiB FIFO, the load until the RSP is done (t_sp); idle+bigfifo+frozen = 1 MiB FIFO, the RDP frozen: the load beside the RSP alone (t_sp), then from half-line 44 beside the RDP alone (t_dp). L lines: dump, vi, cpu, run, loads until the RSP was done, loads beside the RDP alone\n");
+    tprintf("# status picture (what the VI shows between the runs) at %06lX, chase buffer at %06lX\n", (unsigned long)PhysicalAddr(status_fb), (unsigned long)PhysicalAddr(chasebuf));
+    tprintf("# v23: the last two columns of a T line = VI probe (ticks of 4096 dependent line fills before the run; %lu with the VI off) and the attempts needed to get the VI running (0 = it could NOT be confirmed running: ignore the row). cpu column suffix +rsp_spin = as +replay_skip, but the RSP runs an empty loop for as long as the task ran (no transfer at all)\n", (unsigned long)probe_off);
+    int done = 0;
+    for (int pass = 1; pass < 3 && !rdp_dead; pass++)
+    {
+        if (pass == 1)
+        {
+            disable_interrupts();
+            int up = vi_bring_up(&dumps[0]);
+            enable_interrupts();
+            tprintf("# VI switched on: %s (attempts %d)\n", up ? "running" : "NOT RUNNING - the VI rows below are invalid", up);
+            status_show(done, 0x07C1);
+            save_to_sd();
+        }
+        for (int i = 0; i < n_dumps && !rdp_dead; i++)
+        {
+            const dump_t *d = &dumps[i];
+            if (pass == 1) tprintf("# %s: OSTask type %lu flags %lu boot %08lX/%lu ucode %08lX/%lu data %08lX/%lu stack %08lX/%lu output_buff %08lX size_ptr %08lX dl %08lX/%lu yield %08lX/%lu; sp_pc %08lX dpc_current %08lX vi_ctrl %08lX origin %08lX width %lu\n", d->name,
+                    (unsigned long)d->task[0], (unsigned long)d->task[1], (unsigned long)d->task[2], (unsigned long)d->task[3], (unsigned long)d->task[4], (unsigned long)d->task[5], (unsigned long)d->task[6], (unsigned long)d->task[7],
+                    (unsigned long)d->task[8], (unsigned long)d->task[9], (unsigned long)d->task[10], (unsigned long)d->task[11], (unsigned long)d->task[12], (unsigned long)d->task[13], (unsigned long)d->task[14], (unsigned long)d->task[15],
+                    (unsigned long)d->sp_pc, (unsigned long)d->dpc_current, (unsigned long)d->vi[0], (unsigned long)d->vi[1], (unsigned long)d->vi[2]);
+            for (unsigned v = 0; v < sizeof vivars / sizeof vivars[0] && !rdp_dead; v++)
+            {
+                if (var_phase[v] != pass) continue;
+                cur_var = &vivars[v];
+                tprintf("# start %s %s %s\n", d->name, cur_var->name, mode_names[cur_var->mode]);
+                printf("%s %s idle mode %d\n", d->name, cur_var->name, cur_var->mode);
+                disable_interrupts();
+                for (int r = 0; r < RUNS && !rdp_dead; r++) run_task(d, cur_var->on, 0, r, cur_var->mode);
+                enable_interrupts();
+                if (rdp_dead) tprintf("# RDP or RSP did not finish within 4 s: stopping\n");
+                status_show(++done, rdp_dead ? 0xF801 : 0x07C1);
+                save_to_sd();
+            }
+        }
+    }
+    int saved = save_to_sd();
+    printf(rdp_dead ? "TIMEOUT - saved what we have\n" : "MEASURED\n"); printf(saved ? "SAVED\n" : "SD WRITE FAILED\n");
+    fputs("---- RESULTS ----\n", stdout); fwrite(outbuf, 1, outlen, stdout); fputs("---- END ----\n", stdout);
+    status_show(done, rdp_dead ? 0xF801 : saved ? 0x003F : 0xFFC1);   /* blue = done and saved, yellow = done but not saved, red = timeout */
+    printf("DONE\n");
+    for (;;) {}
+}

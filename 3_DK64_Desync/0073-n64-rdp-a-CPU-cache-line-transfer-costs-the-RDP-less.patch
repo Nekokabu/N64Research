@@ -1,0 +1,79 @@
+From cdaf40552f6537fdf65eddad7d6b342623129095 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sun, 29 Nov 2026 15:07:10 +0900
+Subject: [PATCH 73/77] n64: rdp: a CPU cache line transfer costs the RDP less
+ beside a write-only triangle
+
+task_timing v95 (console): the RDP alone works through a list of Beetle
+Adventure Racing's second scene of which only the triangles without a
+depth compare are left (16 large 2-cycle triangles that neither read the
+colour image nor use depth, and 9 small ones), beside a loop with one
+cache line transfer a round. That list less the list without any drawing
+gives what a transfer costs the RDP beside these triangles, in clocks
+(console / model before):
+
+                                  VI off        game's VI
+  data fill, row used last      1.1 /  5.0     2.6 /  7.6
+  data fill, another row        2.3 /  9.4     4.7 / 13.0
+  instruction fill              1.1 /  5.5     2.1 /  8.2
+  store with its write-back     4.0 / 15.1     8.4 / 20.8
+
+Patch 0072 lowered what an SP DMA costs beside such a triangle; a CPU
+transfer kept the charge of any other triangle. It now costs 0.24 of it,
+0.35 while the VI reads the picture (cpuWriteOnly, cpuWriteOnlyVi), for
+fills and write-backs alike.
+
+With it the same rows give 1.3 / 2.5 / 1.5 / 5.3 and 2.8 / 4.8 / 3.0 /
+9.6, and the whole list of task_timing v94 (the only one of four that was
+high) comes to -0.46 to +0.08 clocks a transfer beside the real task
+(+0.27 to +1.16 before) and 0.00 to +0.60 beside the RDP alone (+0.43 to
++1.54). The other three lists do not change.
+---
+ ares/n64/rdp/rdp.hpp    |  1 +
+ ares/n64/rdp/timing.cpp | 11 +++++++++--
+ 2 files changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 5b5fc454..64509935 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -186,6 +186,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //320x240 mode, none for an MI register). task_timing v23 had measured this as a loss "while the RSP runs": its
+     //loop read SP_STATUS all the time. With the VI: x (1 + (VI factor - 1) x contendRegisterVi)
+     f64    contendRegister = 0.375, contendRegisterVi = 6.4;
++    f64    cpuWriteOnly = 0.24, cpuWriteOnlyVi = 0.35;  //a CPU cache line transfer beside such a triangle costs it this share (task_timing v95)
+     f64    dmaWriteOnly = 0.55, dmaWriteOnlyVi = 0.75;  //an SP DMA while the RDP draws a 2-cycle triangle that neither reads the colour image nor uses depth costs it this share (VI off / while the VI reads the picture; task_timing v93)
+     f64    dmaColor = 4.7, dmaDepth = 4.3;
+     f64    dmaVi = 3.0, dmaViWrite = 1.9, dmaViUnit = 0.063, dmaViGap = 3.0, dmaViGapWrite = 1.9;
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index dadec62c..0da0404b 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -199,7 +199,13 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+     //lines a fill costs 1.9 to 2.4 / 0.8 to 1.4 clocks more, beside fill rectangles 1.5 to 1.9 / 0.1 to 0.6 more,
+     //beside large triangles 0.2 to 0.8 less / the same, beside texture rectangles 4 to 5 less (see timingDrawing)
+     f64 byKind = drawing ? timing.cpuKind[fill][timingKind()] : 0.0;
+-    return max(0.0, (base + lineSize + place) * scale + task + otherRow + extra - trim + byKind);
++    //task_timing v95 (console): beside a 2-cycle triangle that neither reads the colour image nor uses depth (16 large
++    //ones open a frame of Beetle Adventure Racing's second scene) a transfer costs the RDP a fraction of that. The list
++    //with only these triangles left less the list without drawing, clocks a transfer, console / this model before:
++    //data fill in the row used last 1.1 / 5.0 (2.6 / 7.6 with the game's VI), in another row 2.3 / 9.4 (4.7 / 13.0),
++    //instruction fill 1.1 / 5.5 (2.1 / 8.2), store with its write-back 4.0 / 15.1 (8.4 / 20.8)
++    f64 writeOnly = drawing && timingWriteOnly() ? (vi.picture() ? timing.cpuWriteOnlyVi : timing.cpuWriteOnly) : 1.0;
++    return max(0.0, (base + lineSize + place) * scale + task + otherRow + extra - trim + byKind) * writeOnly;
+   }
+   if(kind < CpuUncachedWrite && address < 0x0080'0000) {
+     u32 megabyte = address >> 20;
+@@ -219,7 +225,8 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+   //20.9) and 12.9 (17.6).
+   f64 writeBack = 0.0, writeBackIdle = 0.0;
+   if(kind == CpuWriteBack) { if(timingDrawing()) writeBack = timing.cpuWriteBack; else writeBackIdle = timing.cpuWriteBackIdle; }
+-  return (clocks + writeBack + place) * scale + task + extra + writeBackIdle;
++  f64 writeOnly = kind == CpuWriteBack && timingWriteOnly() ? (vi.picture() ? timing.cpuWriteOnlyVi : timing.cpuWriteOnly) : 1.0;  //v95
++  return ((clocks + writeBack + place) * scale + task + extra + writeBackIdle) * writeOnly;
+ }
+ 
+ //'cost' clocks of work during which a CPU data / instruction cache line fill costs the RDP 'data' / 'instruction'
+-- 
+2.43.0
+

@@ -1,0 +1,75 @@
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index be32a0ce..e12a5ac9 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -325,6 +325,15 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     f64    blendOnlyTri = -27.0;     //clocks per blend-only triangle beyond its spans (rdp_timing v75: 4719 triangles of the MGC 2011 demo timed one by one)
+     f64    depthSpan = 14.3;         //a depth span is this much cheaper than the tables + spanPenalty (rdp_timing v49/v50: 10, measured 7 to 16; 14.3 with the first and last rows counted: 4027 triangles timed one by one, task_timing v49 / rdp_timing v75)
+     f64    depthSpanWide = 9.0;      //the same for a colour image wider than 320 pixels (rdp_timing v50: 5; v75: 9)
++    //2-cycle depth triangles in the place they have in a game's list (task_timing v89: four lists of Beetle Adventure Racing cut
++    //after every 16th drawing command, 1756 commands; v88 has the same triangles alone)
++    f64    depthWriteTri = -31.0;    //clocks per triangle with Z_COMPARE and Z_UPDATE but no IMAGE_READ beyond its spans (21 steps of such triangles: 31.7; v56 to v58, every command timed: 32)
++    f64    hiddenTri = 36.0;         //clocks more for a triangle with Z_UPDATE whose spans all fail the depth test
++    f64    compareSpan = 6.0;        //a passing compare-only blended span (IMAGE_READ, Z_COMPARE, no Z_UPDATE) is this much cheaper than rdp_timing v50's rows (20 steps: 5.8 a span)
++    f64    compareSpanWide = 0.48;   //and this much per pixel beyond 64 (v50 measured up to 64; v88: 294 spans of 85 pixels 17 clocks a span cheaper)
++    f64    depthReadScale = 1.03;    //the passing share of a span with IMAGE_READ, Z_COMPARE and Z_UPDATE costs this much more than the tables say (steps of passing triangles: 2.8% short)
++    f64    blendRectScale = 1.04;    //the spans of a blended rectangle without depth (144 texture rectangles, 3 rows of 275 pixels: 4.1% short)
++    u32    spanHidden = 0;           //spans of the triangle in work that failed the depth test as a whole
+     f64    roundRow = 146.0;         //clocks a triangle row walked all the way round costs beyond its 4096 pixels (task_timing v49)
+     f64    rowAbove = 9.16;          //clocks per triangle row above the scissor (rdp_timing v50: 9.0 on DPC_CLOCK)
+     f64    clipRow = 11.0;           //clocks for a triangle row with no pixel inside the scissor (rdp_timing v48; v36: 88 for an 8-row triangle off screen)
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 6d9a76e3..3038c116 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -431,6 +431,7 @@ auto RDP::timingSpan(s32 x, s32 y, u32 pixels, bool rectangle) -> f64 {
+   bool zDepth = timing.cycleType < 2 && (timing.zCompare || timing.zUpdate);
+   bool zKnown = zDepth && timing.zShadow && timing.zPassAuto && timing.spanZKnown;
+   u32 zPassed = zKnown ? zShadowTest(x, y, pixels) : pixels;
++  if(zKnown && zPassed == 0) timing.spanHidden++;
+   f64 zShare = zKnown ? (f64)zPassed / pixels : timing.zPassFraction;  //passing pixels
+   f64 zHidden = zKnown ? (zPassed == 0 ? 1.0 : 0.0) : 1.0 - timing.zPassFraction;  //the whole span fails
+   if(timing.cycleType < 2 && (timing.zCompare || timing.zUpdate)) {
+@@ -485,6 +486,9 @@ auto RDP::timingSpan(s32 x, s32 y, u32 pixels, bool rectangle) -> f64 {
+       };
+       f64 f = w <= (s32)timing.zFailWidth || (zKnown && zPassed == 0) ? 1.0 - zHidden : 1.0;  //a wide span failing as a whole: as above
+       cost += lerp(23.0, 23.2, 28.0, 35.1, 49.2, 79.8) * f + lerp(7.6, 5.4, 6.7, 7.8, 12.6, 13.7) * (1.0 - f);
++      //in 2-cycle mode, in a game's list, the passing span is 6 clocks cheaper than that, and beyond 64 pixels it grows
++      //half as fast (task_timing v88 / v89)
++      if(timing.cycleType == 1) cost -= (timing.compareSpan + (w > 64 ? timing.compareSpanWide * (w - 64) : 0.0)) * f;
+       compareBlend = true;
+     } else {
+       auto partial = timing.zCompare ? RDP_TM_1CYC16_ZCMP : RDP_TM_1CYC16_ZUPD;
+@@ -496,6 +500,11 @@ auto RDP::timingSpan(s32 x, s32 y, u32 pixels, bool rectangle) -> f64 {
+     }
+   }
+ 
++  //2-cycle spans in a game's list against the tables (task_timing v89): the passing pixels of a span that reads the
++  //colour image and updates the depth buffer, and the spans of a blended rectangle without depth
++  if(timing.cycleType == 1 && timing.zCompare && timing.zUpdate && timing.imageRead) cost *= 1.0 + (timing.depthReadScale - 1.0) * (zKnown ? zShare : 1.0);
++  if(rectangle && timing.cycleType == 1 && timing.imageRead && !timing.zCompare && !timing.zUpdate) cost *= timing.blendRectScale;
++
+   //other bus masters (CPU, RSP, VI) lengthen every span: measured as a factor on the span
+   f64 pipe = pixels * timing.pipeCycles;
+   if(cost < pipe) cost = pipe;
+@@ -626,6 +635,7 @@ auto RDP::timingTriangle(const u64* ops, bool shade, bool texture, bool zbuffer)
+   f64 fxm = xm / 65536.0, fdxmdy = dxmdy / 65536.0;
+   f64 fxl = xl / 65536.0, fdxldy = dxldy / 65536.0;
+ 
++  timing.spanHidden = 0;
+   s32 rowStart = (s32)floor(fyh);
+   s32 rowEnd   = (s32)ceil(fyl);
+   //rows cut off by the scissor in Y: the RDP steps a triangle down from its top one row at a time and stops at
+@@ -780,6 +790,12 @@ auto RDP::timingTriangle(const u64* ops, bool shade, bool texture, bool zbuffer)
+   if(timing.antialias && timing.cycleType == 0) cycles += timing.aaSpanCost * (f64)spans;
+   //a blend-only triangle (IMAGE_READ, no depth)
+   if(timing.memoryBound && !(timing.zCompare || timing.zUpdate) && timing.cycleType < 2) cycles += timing.blendOnlyTri;
++  //a 2-cycle depth triangle: one whose spans all fail the depth test takes 36 clocks more than its spans say (with
++  //Z_UPDATE), one without IMAGE_READ that draws 31 clocks less (task_timing v89)
++  if(timing.cycleType == 1 && timing.zCompare && timing.zUpdate && spans) {
++    if(timing.spanHidden >= spans) cycles += timing.hiddenTri;
++    else if(!timing.imageRead) cycles += timing.depthWriteTri;
++  }
+   if(!timing.memoryBound && timing.cycleType < 2) {
+     //a write-only triangle (no image read, no depth): the texture words add 6 clocks to an 8-row triangle
+     //(rdp_timing v44/v47/v48: 33.4 against 32.7 clocks per span with and without texture)

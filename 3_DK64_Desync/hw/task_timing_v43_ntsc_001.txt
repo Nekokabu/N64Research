@@ -1,0 +1,202 @@
+# task_timing v43 - a game's RSP graphics task (F3DEX2, display list, RDRAM image dumped from ares) replayed on the console; v22: and its SP DMA transfers alone beside the RDP; v23: the VI checked to be running, the RSP merely busy beside the RDP; v24: DP_END writes and output written in place
+# tv_type	NTSC
+# memory_size	8388608
+# runs_per_case	3
+# T lines: dump, vi (game = the dumped VI registers; vi_off), cpu (idle = polling; chase = 16 dependent line fills per poll), run, t_sp (COP0 ticks from SP go to RSP halt; 46.875 MHz, 1 VI = 781250), t_dp (to the DP interrupt), t_end (RSP halted and RDP idle), DP interrupts, DPC_CLOCK (counters cleared at start; wraps at 2^24), chase loads, DPC_CURRENT at the end, DPC_STATUS when the RSP halted
+# cpu column suffixes: +bigfifo = the OSTask output FIFO moved to a 1 MiB buffer at 0x500000 (the RSP never waits for the RDP; both run free); +bigfifo+frozen = the same with the RDP frozen while the RSP runs (t_sp = the RSP alone), then unfrozen with the counters cleared (t_dp/t_end/clock = the RDP alone, measured from the unfreeze)
+# U lines (v21): dump, vi, cpu, run, ticks to the first DPC_END write, ticks before the RSP halted during which DPC_CURRENT == DPC_END (the RDP had fetched all the RSP had handed over), DPC_END writes seen, FIFO wraps, bytes handed over, bytes fetched
+# TR lines (v21, last run of each condition): dump, vi, cpu, samples, then every 15625 ticks (1/50 VI): bytes the RSP has handed over (DPC_END) / bytes the RDP has fetched (DPC_CURRENT), both followed through the wraps of the 8 KiB FIFO by the CPU's polling loop
+# v22: cpu column suffixes +replay / +replay_neutral / +replay_skip = the task run with the 1 MiB FIFO and the RDP frozen, then the RDP unfrozen (counters cleared) together with a small microcode that repeats the task's SP DMA transfers from a table (address, length, direction, pause since the previous transfer; recorded in the series v20 harness): +replay at the task's own addresses (its output, which went to 0x500000 onward, is written 0x80000 further on), +replay_neutral all of them in 64 KiB at 480000, +replay_skip the pauses and the table's own DMAs (3 KiB each) without the transfers. For these rows t_sp = the replay's duration and the last column = the RSP alone (ticks) of the run that made the list
+# bar_s1716: 773 transfers in the table (184 of them writes to 0x5xxxxx), table 12288 bytes
+# bar_s1727: 749 transfers in the table (180 of them writes to 0x5xxxxx), table 9216 bytes
+# bar_s1745: 970 transfers in the table (242 of them writes to 0x5xxxxx), table 12288 bytes
+# bar_s1767: 1184 transfers in the table (473 of them writes to 0x5xxxxx), table 15360 bytes
+# bar_s1772: 1200 transfers in the table (484 of them writes to 0x5xxxxx), table 15360 bytes
+# bar_s1905: 1097 transfers in the table (218 of them writes to 0x5xxxxx), table 12288 bytes
+# v24: the table the microcode reads is at 79DE20. cpu column suffixes +replay_dpend = as +replay, and after each of the task's output writes the microcode writes DP_END (the value it already has); +replay_inplace = the output writes go where the task put them (each is first read, then written back, so the list stays as it is); +replay_pairref = the same read + write pairs 0x80000 further on (the reference for +replay_inplace)
+# E lines (v24, last run of +bigfifo): dump, vi, count, then the first 64 stretches during which DPC_CURRENT == DPC_END before the RSP halted (the RDP waits for the RSP): ticks at its start : its length in ticks : bytes the RDP had fetched (the U line's second number is the sum of all of them)
+# VI registers after display_close (VI off): 00003302 00000000 00000008 00000002 00000072 03E52239 0000020D 00000C15 0C150C15 00000000 00230203 000E0204 00000400 00000400
+# v25: the vi column = what the VI shows and whether the AI plays: game = v24's row (the game's CTRL / WIDTH / X_SCALE, our status picture); game_own = the VI showing what it showed in the game (the dumped VI_ORIGIN); game_own_allregs = all the dumped VI registers; game_colour = the frame buffer the task draws into; game_z = the depth buffer (0x3DAA80); game_mb5 = 0x580280 (nothing there); game_mb0 = 0x040280 (the megabyte of the game's output FIFO); +ai = the AI playing silence at 22047 Hz from 0x07EB10 / 0x07F590 / 0x080010 (1472 bytes each, as the game). Only the game's own 8 KiB FIFO with the CPU polling. Three more columns at the end of a T line: DPC_TMEM, DPC_PIPEBUSY, DPC_BUFBUSY
+# v26: the +ai rows come after all the others (v25 lost the VI on the console after its first AI condition), the AI plays out before its DMA is switched off, two more attempts to start the VI (5, 6: after a libdragon display_init / display_close). Five more columns: VI probe after the run, VI_CTRL and VI_ORIGIN read back before the run, VI_V_CURRENT then and 1 ms later
+# v27: the vi column ends in _l<half-line> when the task was started on that half-line of the VI's field (waiting for VI_V_CURRENT just before the go); the picture is half-lines 37 to 511. The game starts its task near half-line 44
+# v28: the VI is not switched off and on around the runs any more. Phase 0: every task with the VI off (as libdragon's display_close leaves it). Then the VI is switched on once, during the vertical blanking (the console's timings, the game's CTRL / WIDTH / X_SCALE), and stays on: before a run VI_ORIGIN is set to what the game showed (written on half-line 516), after it back to the status picture. The probe is taken on half-lines 100 to 170 (inside the picture). Every VI row starts on a half-line (_l<n>). The VI interrupt is masked after display_close (libdragon's handler would write VI_H_VIDEO = 0 on every interrupt). _quiet = the polling loop reads SP_STATUS, MI_INTR and AI_STATUS only (no DPC_END / DPC_CURRENT; no U / TR line). The last two columns of a T line: VI_V_CURRENT after the probe and at the go. attempts 0 = the probe before the run was below 1.02 x the VI-off value: ignore the row
+# v43: the six tasks with the RSP alone (idle+bigfifo+frozen: t_sp), then the RDP alone, with one instruction of the microcode's output routine changed in the RDRAM image: (none) = unchanged; _nowrite = the transfer of the output to RDRAM is not started (IMEM 0x2D0 j 0xFD8 -> jr ra; the RDP later reads what the unchanged run before it wrote); _tinywrite = the transfer is 8 bytes long (0x2C4 addi s3,s3,-1 -> addi s3,zero,7); _waitwrite = the routine returns to the main loop's wait for DMA busy clear (0x258 addi ra,zero,0x1194 -> 0x1190), so every transfer of output is waited for.
+# status picture (what the VI shows between the runs) at 778600, chase buffer at 7683F0
+# v23: the last two columns of a T line = VI probe (ticks of 4096 dependent line fills before the run; 93649 with the VI off) and the attempts needed to get the VI running (0 = it could NOT be confirmed running: ignore the row). cpu column suffix +rsp_spin = as +replay_skip, but the RSP runs an empty loop for as long as the task ran (no transfer at all)
+# VI switch-on attempt 1: probe 108104 (off 93649)
+# VI registers after the switch-on: 00003012 00778600 00000140 00000002 000000CA 03E52239 0000020D 00000C15 0C150C15 006C02EC 00230203 000E0204 00000200 00000400
+# VI switched on: running (attempts 1)
+# bar_s1716: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 0030EA60/7128 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FE988 vi_ctrl 00003012 origin 001DAA80 width 320
+# start bar_s1716 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	0	239612	533537	533888	1	712061	22704	5308808	00000162	103623	1	123267	711356	711306	103403	3012	1DAA80	192	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	0	22704	50805
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	1	238793	533915	534048	1	712121	22678	5308808	00000162	103150	1	123347	711864	711814	103367	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	1	22678	50843
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	2	238793	533578	533712	1	711673	22678	5308808	00000162	103107	1	123359	711420	711370	103403	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	2	22678	50811
+# start bar_s1716 game_own+ai_l44_nowrite +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	235328	533579	533919	1	712037	22290	5308808	00000162	103635	1	122981	711420	711370	103367	3012	1DAA80	192	44
+L	bar_s1716	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	22290	50809
+T	bar_s1716	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	235155	534166	534300	1	712457	22338	5308808	00000162	103152	1	123239	712199	712149	103404	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	22338	50867
+T	bar_s1716	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	235159	533936	534071	1	712150	22337	5308808	00000162	103106	1	123339	711888	711838	103367	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	22337	50845
+# start bar_s1716 game_own+ai_l44_tinywrite +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	237224	533537	533889	1	711999	22474	5308808	00000162	103636	1	123181	711365	711315	103344	3012	1DAA80	192	44
+L	bar_s1716	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	22474	50805
+T	bar_s1716	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	237223	534093	534226	1	712357	22535	5308808	00000162	103106	1	123481	712097	712047	103403	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	22535	50860
+T	bar_s1716	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	237059	534177	534309	1	712467	22518	5308808	00000162	103127	1	123463	712208	712158	103367	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	22518	50868
+# start bar_s1716 game_own+ai_l44_waitwrite +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	257627	533432	533766	1	711835	24415	5308808	00000162	103612	1	123411	711225	711175	103322	3012	1DAA80	192	44
+L	bar_s1716	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	24415	50795
+T	bar_s1716	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	256603	533442	533575	1	711489	24376	5308808	00000162	103106	1	122911	711236	711186	103322	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	24376	50798
+T	bar_s1716	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	256824	533936	534070	1	712147	24397	5308808	00000162	103129	1	123235	711883	711833	103367	3012	1DAA80	190	44
+L	bar_s1716	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	24397	50845
+# bar_s1727: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/6832 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FF5E8 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1727 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	0	229985	456551	456893	1	609351	21786	5307392	00000162	103745	1	111123	608717	608667	103403	3012	200280	192	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	0	21786	43473
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	1	229846	456992	457124	1	609555	21829	5307392	00000162	103175	1	111311	609294	609244	103367	3012	200280	190	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	1	21829	43517
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	2	229847	456572	456712	1	609005	21826	5307392	00000162	103174	1	111245	608739	608689	103403	3012	200280	190	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	2	21826	43477
+# start bar_s1727 game_own+ai_l44_nowrite +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	226146	456572	456919	1	609374	21419	5307392	00000162	103744	1	111169	608742	608692	103403	3012	200280	192	44
+L	bar_s1727	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	21419	43475
+T	bar_s1727	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	225537	456183	456318	1	608481	21422	5307392	00000162	103175	1	110821	608216	608166	103404	3012	200280	190	44
+L	bar_s1727	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	21422	43440
+T	bar_s1727	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	225537	456414	456561	1	608805	21422	5307392	00000162	103403	1	111029	608535	608485	103321	3012	200280	190	44
+L	bar_s1727	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	21422	43462
+# start bar_s1727 game_own+ai_l44_tinywrite +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	227674	456540	456879	1	609317	21571	5307392	00000162	103745	1	111233	608700	608650	103403	3012	200280	192	44
+L	bar_s1727	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	21571	43472
+T	bar_s1727	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	227325	456204	456343	1	608513	21591	5307392	00000162	103174	1	111329	608246	608196	103403	3012	200280	190	44
+L	bar_s1727	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	21591	43442
+T	bar_s1727	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	227480	456130	456263	1	608407	21607	5307392	00000162	103175	1	111193	608158	608108	103344	3012	200280	190	44
+L	bar_s1727	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	21607	43435
+# start bar_s1727 game_own+ai_l44_waitwrite +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	246729	455732	456109	1	608293	23377	5307392	00000162	103635	1	111055	607625	607575	103368	3012	200280	192	44
+L	bar_s1727	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	23377	43395
+T	bar_s1727	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	246491	456141	456274	1	608421	23413	5307392	00000162	103253	1	111209	608163	608113	103470	3012	200280	190	44
+L	bar_s1727	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	23413	43436
+T	bar_s1727	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	246491	456089	456221	1	608351	23413	5307392	00000162	103150	1	111205	608091	608041	103403	3012	200280	190	44
+L	bar_s1727	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	23413	43431
+# bar_s1745: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/8480 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FEFB8 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1745 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	0	329786	626451	626810	1	835903	31292	5329752	00000162	103873	1	134387	835243	835193	103345	3012	200280	192	44
+L	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	0	31292	59654
+T	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	1	329366	626504	626647	1	835585	31304	5329752	00000162	103173	1	134459	835316	835266	103470	3012	200280	190	44
+L	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	1	31304	59661
+T	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	2	329366	626913	627045	1	836117	31304	5329752	00000162	103175	1	134547	835863	835813	103404	3012	200280	190	44
+L	bar_s1745	game_own+ai_l44	idle+bigfifo+frozen	2	31304	59700
+# start bar_s1745 game_own+ai_l44_nowrite +bigfifo+frozen
+T	bar_s1745	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	324710	626903	627266	1	836499	30806	5329752	00000162	103657	1	134761	835842	835792	103471	3012	200280	192	44
+L	bar_s1745	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	30806	59697
+T	bar_s1745	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	324531	626587	626720	1	835683	30850	5329752	00000162	103014	1	134711	835421	835371	103321	3012	200280	190	44
+L	bar_s1745	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	30850	59669
+T	bar_s1745	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	324409	626346	626493	1	835381	30837	5329752	00000162	103173	1	134499	835103	835053	103404	3012	200280	190	44
+L	bar_s1745	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	30837	59646
+# start bar_s1745 game_own+ai_l44_tinywrite +bigfifo+frozen
+T	bar_s1745	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	327076	626609	626990	1	836133	31030	5329752	00000162	103622	1	134489	835463	835413	103403	3012	200280	192	44
+L	bar_s1745	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	31030	59669
+T	bar_s1745	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	326823	626934	627067	1	836145	31067	5329752	00000162	103129	1	134653	835887	835837	103367	3012	200280	190	44
+L	bar_s1745	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	31067	59702
+T	bar_s1745	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	327135	626587	626738	1	835708	31098	5329752	00000162	103175	1	134865	835430	835380	103470	3012	200280	190	44
+L	bar_s1745	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	31098	59669
+# start bar_s1745 game_own+ai_l44_waitwrite +bigfifo+frozen
+T	bar_s1745	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	350780	626241	626598	1	835625	33286	5329752	00000162	103633	1	134421	834972	834922	103404	3012	200280	192	44
+L	bar_s1745	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	33286	59634
+T	bar_s1745	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	349948	626535	626669	1	835615	33266	5329752	00000162	103128	1	134783	835361	835311	103323	3012	200280	190	44
+L	bar_s1745	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	33266	59664
+T	bar_s1745	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	350641	626514	626669	1	835615	33332	5329752	00000162	103127	1	134389	835334	835284	103321	3012	200280	190	44
+L	bar_s1745	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	33332	59662
+# bar_s1767: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/7456 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FF538 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1767 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	0	389239	1189062	1189433	1	1586091	36954	5413488	00000162	103635	1	134509	1585395	1585326	103404	3012	200280	192	44
+L	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	0	36954	113236
+T	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	1	389195	1189125	1189274	1	1585754	37002	5413488	00000162	103129	1	134461	1585475	1585406	103404	3012	200280	190	44
+L	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	1	37002	113244
+T	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	2	389205	1190007	1190140	1	1586909	37003	5413488	00000162	103130	1	134743	1586648	1586545	103404	3012	200280	190	44
+L	bar_s1767	game_own+ai_l44	idle+bigfifo+frozen	2	37003	113328
+# start bar_s1767 game_own+ai_l44_nowrite +bigfifo+frozen
+T	bar_s1767	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	379493	1190533	1190891	1	1588011	36030	5413488	00000162	103635	1	134391	1587352	1587230	103367	3012	200280	192	44
+L	bar_s1767	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	36030	113376
+T	bar_s1767	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	379208	1189156	1189289	1	1585775	36056	5413488	00000162	103129	1	134603	1585515	1585437	103321	3012	200280	190	44
+L	bar_s1767	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	36056	113247
+T	bar_s1767	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	379205	1189051	1189184	1	1585635	36057	5413488	00000162	103174	1	134137	1585378	1585300	103403	3012	200280	190	44
+L	bar_s1767	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	36057	113237
+# start bar_s1767 game_own+ai_l44_tinywrite +bigfifo+frozen
+T	bar_s1767	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	384035	1189913	1190275	1	1587197	36456	5413488	00000162	103772	1	134997	1586533	1586464	103321	3012	200280	192	44
+L	bar_s1767	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	36456	113317
+T	bar_s1767	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	383912	1190259	1190391	1	1587245	36504	5413488	00000162	103151	1	134753	1586990	1586921	103367	3012	200280	190	44
+L	bar_s1767	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	36504	113352
+T	bar_s1767	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	383744	1190259	1190392	1	1587247	36488	5413488	00000162	103278	1	134551	1586994	1586906	103404	3012	200280	190	44
+L	bar_s1767	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	36488	113352
+# start bar_s1767 game_own+ai_l44_waitwrite +bigfifo+frozen
+T	bar_s1767	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	408302	1189598	1189942	1	1586747	38765	5413488	00000162	103745	1	134671	1586102	1586033	103470	3012	200280	192	44
+L	bar_s1767	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	38765	113287
+T	bar_s1767	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	407865	1190269	1190402	1	1587259	38782	5413488	00000162	103253	1	134511	1587002	1586933	103403	3012	200280	190	44
+L	bar_s1767	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	38782	113353
+T	bar_s1767	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	407929	1189545	1189677	1	1586293	38788	5413488	00000162	103276	1	134687	1586038	1585936	103321	3012	200280	190	44
+L	bar_s1767	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	38788	113284
+# bar_s1772: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 0030EA60/7496 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FE408 vi_ctrl 00003012 origin 001DAA80 width 320
+# start bar_s1772 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	0	405154	1199436	1199798	1	1599905	38470	5417832	00000162	103895	1	141925	1599228	1599178	103345	3012	1DAA80	192	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	0	38470	114224
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	1	404262	1200129	1200272	1	1600419	38437	5417832	00000162	103335	1	141817	1600147	1600097	103470	3012	1DAA80	190	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	1	38437	114292
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	2	404284	1200139	1200287	1	1600439	38439	5417832	00000162	103234	1	141971	1600168	1600118	103403	3012	1DAA80	190	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	2	38439	114293
+# start bar_s1772 game_own+ai_l44_nowrite +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	394614	1200003	1200359	1	1600633	37462	5417832	00000162	103636	1	141589	1599986	1599936	103367	3012	1DAA80	192	44
+L	bar_s1772	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	37462	114278
+T	bar_s1772	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	394408	1199268	1199417	1	1599279	37505	5417832	00000162	103231	1	141313	1599008	1598940	103403	3012	1DAA80	190	44
+L	bar_s1772	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	37505	114210
+T	bar_s1772	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	394401	1200171	1200304	1	1600461	37503	5417832	00000162	103233	1	142011	1600207	1600157	103404	3012	1DAA80	190	44
+L	bar_s1772	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	37503	114296
+# start bar_s1772 game_own+ai_l44_tinywrite +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	399491	1199468	1199826	1	1599933	37928	5417832	00000162	103612	1	141555	1599262	1599212	103343	3012	1DAA80	192	44
+L	bar_s1772	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	37928	114227
+T	bar_s1772	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	399564	1199194	1199327	1	1599159	37996	5417832	00000162	103174	1	141657	1598902	1598834	103322	3012	1DAA80	190	44
+L	bar_s1772	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	37996	114203
+T	bar_s1772	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	399568	1199447	1199579	1	1599495	37995	5417832	00000162	103152	1	141795	1599241	1599191	103402	3012	1DAA80	190	44
+L	bar_s1772	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	37995	114227
+# start bar_s1772 game_own+ai_l44_waitwrite +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	423971	1199353	1199712	1	1599771	40260	5417832	00000162	103612	1	141533	1599108	1599040	103402	3012	1DAA80	192	44
+L	bar_s1772	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	40260	114216
+T	bar_s1772	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	424162	1199026	1199169	1	1598949	40334	5417832	00000162	103151	1	141167	1598677	1598609	103404	3012	1DAA80	190	44
+L	bar_s1772	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	40334	114187
+T	bar_s1772	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	424098	1200371	1200514	1	1600741	40328	5417832	00000162	103128	1	142241	1600476	1600426	103366	3012	1DAA80	190	44
+L	bar_s1772	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	40328	114315
+# bar_s1905: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/7472 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FF7A8 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1905 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	0	264842	662865	663213	1	884443	25107	5321592	00000162	103588	1	89207	883798	883748	103322	3012	200280	192	44
+L	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	0	25107	63122
+T	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	1	264559	663411	663545	1	884783	25135	5321592	00000162	102992	1	89319	884532	884469	103404	3012	200280	190	44
+L	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	1	25135	63176
+T	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	2	264560	663726	663869	1	885215	25132	5321592	00000162	103130	1	89183	884941	884891	103403	3012	200280	190	44
+L	bar_s1905	game_own+ai_l44	idle+bigfifo+frozen	2	25132	63206
+# start bar_s1905 game_own+ai_l44_nowrite +bigfifo+frozen
+T	bar_s1905	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	260083	663968	664324	1	885967	24651	5321592	00000162	103634	1	88909	885274	885224	103404	3012	200280	192	44
+L	bar_s1905	game_own+ai_l44_nowrite	idle+bigfifo+frozen	0	24651	63227
+T	bar_s1905	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	259928	663569	663701	1	884991	24696	5321592	00000162	103172	1	89169	884732	884682	103368	3012	200280	190	44
+L	bar_s1905	game_own+ai_l44_nowrite	idle+bigfifo+frozen	1	24696	63191
+T	bar_s1905	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	259602	663905	664038	1	885440	24665	5321592	00000162	103152	1	89023	885189	885139	103471	3012	200280	190	44
+L	bar_s1905	game_own+ai_l44_nowrite	idle+bigfifo+frozen	2	24665	63223
+# start bar_s1905 game_own+ai_l44_tinywrite +bigfifo+frozen
+T	bar_s1905	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	262415	663726	664077	1	885597	24873	5321592	00000162	103636	1	89225	884945	884895	103404	3012	200280	192	44
+L	bar_s1905	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	0	24873	63204
+T	bar_s1905	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	262162	663422	663554	1	884795	24910	5321592	00000162	103129	1	88911	884546	884496	103367	3012	200280	190	44
+L	bar_s1905	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	1	24910	63177
+T	bar_s1905	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	262490	663411	663545	1	884783	24940	5321592	00000162	103129	1	88749	884532	884482	103368	3012	200280	190	44
+L	bar_s1905	game_own+ai_l44_tinywrite	idle+bigfifo+frozen	2	24940	63176
+# start bar_s1905 game_own+ai_l44_waitwrite +bigfifo+frozen
+T	bar_s1905	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	278838	663317	663676	1	885061	26435	5321592	00000162	103657	1	89171	884395	884345	103367	3012	200280	192	44
+L	bar_s1905	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	0	26435	63165
+T	bar_s1905	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	278915	662991	663139	1	884241	26501	5321592	00000162	103107	1	89063	883970	883920	103403	3012	200280	190	44
+L	bar_s1905	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	1	26501	63136
+T	bar_s1905	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	279031	663128	663276	1	884425	26512	5321592	00000162	103150	1	89051	884144	884094	103368	3012	200280	190	44
+L	bar_s1905	game_own+ai_l44_waitwrite	idle+bigfifo+frozen	2	26512	63149

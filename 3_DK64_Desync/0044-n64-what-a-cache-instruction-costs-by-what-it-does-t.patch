@@ -1,0 +1,102 @@
+From d4759c9b31f71d3e632a47005d08cab83b6a9b9e Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Mon, 23 Nov 2026 21:05:51 +0900
+Subject: [PATCH 44/77] n64: what a cache instruction costs by what it does to
+ the line (cpu_timing v24)
+
+cpu_timing v24 (NTSC console, RCP idle): the loop of osWritebackDCacheAll - cache
+op, 0(t0); sltu; bnez; addiu, 512 rounds - with the data cache in a given state.
+CPU cycles a round beyond the loop with a nop, console (model before):
+
+  Index_Write_Back_Invalidate_D, lines invalid            4.0   (4.0)
+    lines valid and clean                                 6.0   (4.0)
+    every line dirty, 8 KiB in a row                      17.3  (14.1)
+    every line dirty, each in another 2 KiB row           27.75 (24.5)
+    one line in four dirty, the others clean              7.0   (6.6 in a row, 9.1 in other rows)
+    one line in four dirty, the others invalid            5.5   (9.1)
+  Hit_Write_Back_D, miss / clean / dirty / one in four    4.0 / 4.0 / 17.3 / 5.5   (4.0 / 4.0 / 14.1 / 6.6)
+  Hit_Write_Back_Invalidate_D, clean / dirty              6.0 / 17.2   (4.0 / 14.1)
+  Hit_Invalidate_D, clean / dirty                         6.0 / 6.0    (4.0 / 4.0)
+  Index_Invalidate_I / Hit_Invalidate_I (miss)            5.1 / 5.0    (5.1 / 5.0)
+
+- A data cache operation that invalidates a line that was valid costs 7 cycles in
+  all, not 5.
+- One that writes a dirty line back costs 11, whatever the row: the line is posted
+  and the CPU goes on. The model had it wait until the line had left the bus
+  (read out of cpu_timing v20's loop, in which every round wrote a line back).
+- Only when the line before has not left the bus does the operation wait, and for
+  the system clock's next edge: 21.3 cycles a line in one row, 31.75 with every
+  line in another row (model now 21.0 and 31.5).
+
+The model against the console in v24's 18 loops: within 0.3 cycles a round (before:
+up to 3.6). cpu_timing v19, v20 and v22 as before.
+
+Beetle Adventure Racing runs this loop before every osSpTaskLoad (128 of 512 lines
+dirty). The stretch "audio task done to graphics task loaded" does not come closer
+with it: model - console +6.1% (before +4.6%). Games (harness): Beetle Adventure
+Racing intro 228 / 318 frames, Donkey Kong 64 deltas 14 / 370 / 40, MGC 2011 "@"
+-4 VI.
+---
+ ares/n64/cpu/cpu.hpp             |  2 +-
+ ares/n64/cpu/interpreter-ipu.cpp | 25 +++++++++++++++++++------
+ 2 files changed, 20 insertions(+), 7 deletions(-)
+
+diff --git a/ares/n64/cpu/cpu.hpp b/ares/n64/cpu/cpu.hpp
+index 8af2228d..c2abf191 100644
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -105,7 +105,7 @@ struct CPU : Thread {
+   enum : u32 { RcpWriteClocks = 21, MiWriteClocks = 6, BusTurnaroundCycles = 9, ReadBehindWriteClocks = 9 };
+   //an exception and the eret that ends it cost 4 cycles together (cpu_timing v22: syscall and break into a handler
+   //of five instructions; how they divide is not measured)
+-  enum : u32 { ExceptionCycles = 2, EretCycles = 2, InterruptCycles = 1, SpMemoryReadClocks = 12 };  //InterruptCycles: what an interrupt costs over another exception (cpu_timing v23)
++  enum : u32 { ExceptionCycles = 2, EretCycles = 2, InterruptCycles = 1, SpMemoryReadClocks = 12, CacheWriteBackCycles = 10 };  //InterruptCycles: what an interrupt costs over another exception (cpu_timing v23)
+   enum : u32 { UncachedWriteStall = 15 };  //while the RDP draws (rdp_timing v17: 33 cycles per uncached write)
+   s64 clockEpoch = 0;          //Thread::clock is reset at every synchronize(); epoch + clock is monotonic
+   s64 busFreeAt = 0;           //when the last posted write leaves the bus
+diff --git a/ares/n64/cpu/interpreter-ipu.cpp b/ares/n64/cpu/interpreter-ipu.cpp
+index 0c298e92..f029f7be 100644
+--- a/ares/n64/cpu/interpreter-ipu.cpp
++++ b/ares/n64/cpu/interpreter-ipu.cpp
+@@ -124,6 +124,11 @@ auto CPU::CACHE(u8 operation, cr64& rs, s16 imm) -> void {
+     debug(unusual, "[CPU] CACHE access to non-cacheable address ", hex(access.vaddr, 8L), " at PC ", hex(PC, 16L));
+   }
+ 
++  //does it invalidate a data cache line that is valid (cpu_timing v24)
++  bool invalidates = false;
++  if(operation == 0x01) invalidates = dcache.line(access.vaddr).valid();
++  if(operation == 0x11 || operation == 0x15) invalidates = dcache.line(access.vaddr).hit(access.paddr);
++
+   switch(operation) {
+ 
+   case 0x00: {  //icache index invalidate
+@@ -242,12 +247,20 @@ auto CPU::CACHE(u8 operation, cr64& rs, s16 imm) -> void {
+   }
+ 
+   }
+-  //a data cache operation costs 5 cycles, an instruction cache operation 6; one that writes a dirty line
+-  //back waits until the line has left the bus (cpu_timing v20: sw; cache Hit_Write_Back_D costs 13.9
+-  //cycles more than two nops)
+-  u32 extra = operation == 0x14 ? 1 : (operation & 3) == 0 ? 5 : 4;  //Fill_I: the fill and one cycle (v22: 44.4)
+-  if(wbPending) { busWait(); postWriteBack(); busWait(); extra -= WriteBufferCycles; }
+-  step(extra * 2);
++  //a data cache operation costs 5 cycles, 7 when it invalidates a line that was valid, 11 when it writes a dirty
++  //line back; an instruction cache operation 6 (cpu_timing v20, v24). The line written back is posted and the CPU
++  //goes on; only when the line before it has not left the bus yet does the operation wait for that, and for the
++  //system clock's next edge (v24: 512 dirty lines one behind the other take 21.3 cycles each in one row of RDRAM,
++  //31.75 each in another row every time; one dirty line in four or eight takes 11 whatever the row)
++  u32 extra = operation == 0x14 ? 1 : (operation & 3) == 0 ? 5 : invalidates ? 6 : 4;  //Fill_I: the fill and one cycle (v22: 44.4)
++  if(wbPending) {
++    //three of the cycles were charged when the line entered the write buffer
++    if(s64 wait = busFreeAt + WriteBufferCycles * 2 - busNow(); wait > 0) { step((u32)wait); busAlign(); }
++    step((CacheWriteBackCycles - WriteBufferCycles) * 2);
++    postWriteBack();
++  } else {
++    step(extra * 2);
++  }
+ }
+ 
+ auto CPU::DADD(r64& rd, cr64& rs, cr64& rt) -> void {
+-- 
+2.43.0
+

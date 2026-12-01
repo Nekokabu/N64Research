@@ -1,0 +1,52 @@
+From df2833f4d8a32f0ddb63ebde8cdd0c320470e74d Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sun, 29 Nov 2026 12:00:11 +0900
+Subject: [PATCH 70/77] n64: rdp: an SP DMA after a pause costs the RDP no more
+ while the VI reads the picture
+
+The RDP loses time to every SP DMA transfer; since rdp_timing v52 (transfers
+started by the CPU) the first transfer after a pause cost a little more, 0.55
+clocks (reads) or 0.3 (writes) per doubling of the pause beyond 38 clocks.
+
+task_timing v91 replays the SP DMA transfers of four graphics tasks of Beetle
+Adventure Racing from a table, by a microcode, beside the RDP on the finished
+list, with the pauses between the transfers times 1, 2, 4, 8 and 16, and counts
+the transfers started before the DP interrupt (82 to 2400 a row, 56 rows). With
+the game's VI the RDP loses 39 to 62 clocks a transfer whatever the pause; a
+least-squares fit of "model without the pause term x a + pause term x b" gives
+a = 1.006, b = -0.03. The model with the term was 2.9% high over the rows
+(up to 14.8% at 16 times the pause), without it 0.5% low.
+
+So the term is not added while the VI reads the picture in AA modes 0 / 1 (the
+mode measured). With the VI off, in the vertical blanking and in AA modes 2 / 3
+it stays: with the VI off the same rows fit a = 0.97, b = 0 as well as a = 0.94,
+b = 0.87.
+
+Games (console in brackets): Beetle Adventure Racing intro 2137 frames (2165;
+2135 before), in-game logger scenes 1 / 2 231 / 323 frames (231 / 325; 229 / 323
+before); Donkey Kong 64 frames of 2 / 3 / 4+ VI 7 / 380 / 38 (9 / 391 / 25);
+MGC 2011 demo "@" frame +4 VI (unchanged).
+---
+ ares/n64/rsp/dma.cpp | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/ares/n64/rsp/dma.cpp b/ares/n64/rsp/dma.cpp
+index 3ac98774..66333726 100644
+--- a/ares/n64/rsp/dma.cpp
++++ b/ares/n64/rsp/dma.cpp
+@@ -24,7 +24,11 @@ auto RSP::dmaContention(bool start) -> f64 {
+   u32 units = (dma.current.length + 8) / 8;
+   f64 clocks = dma.busy.read ? t.contendDmaRead + units * t.contendDmaReadUnit : t.contendDmaWrite + units * t.contendDmaWriteUnit;
+   u32 gap = dma.idle / 3;  //RDP clocks since the previous transfer ended
+-  if(start && gap >= 38) clocks += (dma.busy.read ? t.contendDmaReadGap : t.contendDmaWriteGap) * log2((f64)(gap > 8192 ? 8192 : gap) / 38.0);
++  //not while the VI reads the picture in AA modes 0 / 1: a graphics task's own transfers, replayed by a microcode beside
++  //the RDP on the finished list with the pauses between them times 1 to 16 (four lists of Beetle Adventure Racing, its
++  //VI mode; 82 to 2400 transfers a row, counted), cost the RDP 39 to 62 clocks each whatever the pause; the term fitted
++  //to them comes out at -0.03 of this one (task_timing v91). With the VI off the same rows leave it undecided.
++  if(start && gap >= 38 && !(vi.picture() && vi.io.antialias < 2)) clocks += (dma.busy.read ? t.contendDmaReadGap : t.contendDmaWriteGap) * log2((f64)(gap > 8192 ? 8192 : gap) / 38.0);
+   f64 extra = 0.0;
+   if(start) {
+     //where the transfer's RDRAM side is (rdp_timing v57, with the VI off and in the titles' VI modes): in the megabyte
+-- 
+2.43.0
+

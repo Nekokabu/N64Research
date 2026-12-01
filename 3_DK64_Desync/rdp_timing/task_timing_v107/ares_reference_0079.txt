@@ -1,0 +1,1324 @@
+# v102: linked at 0x80598000 (the demo draws 0x500000 to 0x596000); our buffers end at 8066F000, status picture at 6454C0, end of the heap now 80704000 (must be below the output buffer at 80720000: ok), output buffer + 60000
+# task_timing v107 - a game's RSP graphics task (F3DEX2, display list, RDRAM image dumped from ares) replayed on the console; v22: and its SP DMA transfers alone beside the RDP; v23: the VI checked to be running, the RSP merely busy beside the RDP; v24: DP_END writes and output written in place
+# tv_type	NTSC
+# memory_size	8388608
+# runs_per_case	2
+# T lines: dump, vi (game = the dumped VI registers; vi_off), cpu (idle = polling; chase = 16 dependent line fills per poll), run, t_sp (COP0 ticks from SP go to RSP halt; 46.875 MHz, 1 VI = 781250), t_dp (to the DP interrupt), t_end (RSP halted and RDP idle), DP interrupts, DPC_CLOCK (counters cleared at start; wraps at 2^24), chase loads, DPC_CURRENT at the end, DPC_STATUS when the RSP halted; v70: the last column is the number of rounds of the tight loop
+# cpu column suffixes: +bigfifo = the OSTask output FIFO moved to a 1 MiB buffer at 0x500000 (the RSP never waits for the RDP; both run free); +bigfifo+frozen = the same with the RDP frozen while the RSP runs (t_sp = the RSP alone), then unfrozen with the counters cleared (t_dp/t_end/clock = the RDP alone, measured from the unfreeze)
+# W lines (v95): dump, row, run, ticks and rounds of the same loop with the RCP at rest (RSP halted, RDP frozen, VI and AI as in the run), one field long; _p8 / _p32 = a pause of 8 / 32 rounds of an empty loop in every round
+# J lines (v96): dump, row, run, pause rounds (of the empty loop, 1.5 ticks each) in the RSP's part and in the RDP's part; the W line's last column: the same at rest. _j15 / _j63 = a pause of 0 to 15 / 0 to 63 rounds every round, pseudo-random
+# U lines (v21): dump, vi, cpu, run, ticks to the first DPC_END write, ticks before the RSP halted during which DPC_CURRENT == DPC_END (the RDP had fetched all the RSP had handed over), DPC_END writes seen, FIFO wraps, bytes handed over, bytes fetched
+# TR lines (v21, last run of each condition): dump, vi, cpu, samples, then every 15625 ticks (1/50 VI): bytes the RSP has handed over (DPC_END) / bytes the RDP has fetched (DPC_CURRENT), both followed through the wraps of the 8 KiB FIFO by the CPU's polling loop
+# v22: cpu column suffixes +replay / +replay_neutral / +replay_skip = the task run with the 1 MiB FIFO and the RDP frozen, then the RDP unfrozen (counters cleared) together with a small microcode that repeats the task's SP DMA transfers from a table (address, length, direction, pause since the previous transfer; recorded in the series v20 harness): +replay at the task's own addresses (its output, which went to 0x500000 onward, is written 0x80000 further on), +replay_neutral all of them in 64 KiB at 480000, +replay_skip the pauses and the table's own DMAs (3 KiB each) without the transfers. For these rows t_sp = the replay's duration and the last column = the RSP alone (ticks) of the run that made the list
+# mgc_e7790: 0 transfers in the table (0 of them writes to 0x5xxxxx), table 0 bytes
+# bar_m2810: 0 transfers in the table (0 of them writes to 0x5xxxxx), table 0 bytes
+# v24: the table the microcode reads is at 777FF0. cpu column suffixes +replay_dpend = as +replay, and after each of the task's output writes the microcode writes DP_END (the value it already has); +replay_inplace = the output writes go where the task put them (each is first read, then written back, so the list stays as it is); +replay_pairref = the same read + write pairs 0x80000 further on (the reference for +replay_inplace)
+# P lines (v56; every run, the last run only of a list with 6000 changes and more): dump, vi + cpu column, run, count, then for every change of DPC_CURRENT the ticks since the change before . the 64-bit words it moved (hex; the first entry, 0.n, is the words it had moved before the first read; ffff.0 = 65535 ticks more without a change). The RDP alone, from the unfreeze; the CPU reads nothing but DPC_CURRENT (and Count) meanwhile, the DP interrupt is seen up to 256 rounds late (t_dp of these rows is that much too long). vi column: off_tight = the VI off; game_tight = the VI on, showing what the game showed, start on half-line 44, no AI
+# S lines (v51; every run of a _trace row): dump, vi + cpu column, run, count, then begin:ticks:bytes for every time DPC_CURRENT stood for 2000 ticks or more (begin = ticks at which the polling loop saw it move last, bytes = fetched up to there). The polling loop takes about 60 ticks a round, in the _slow rows 600. +bigfifo+frozen: counted from the unfreeze, the whole list handed over before. off_trace = before the VI is switched on, no AI
+# Q lines (v50; last run of off_trace and _trace, idle): dump, vi + cpu column, entries, ticks at which the RSP halted, then one entry whenever the RSP had handed over more (DPC_END) or the RDP had fetched 32 bytes more (DPC_CURRENT; or anything more after 2000 ticks): ticks since the entry before . bytes handed over since . bytes fetched since (hex; an entry at least every 4000 ticks; 4095 ticks, 8184 bytes at most an entry, the rest in the next)
+# E lines (v24, last run of +bigfifo): dump, vi, count, then the first 64 stretches during which DPC_CURRENT == DPC_END before the RSP halted (the RDP waits for the RSP): ticks at its start : its length in ticks : bytes the RDP had fetched (the U line's second number is the sum of all of them)
+# v97 loop test: 100000 rounds; CPU cycles a round x 1000: 3000 6000 6000 6000 6000 7000 7000 5000 5000 5000 5000 6000 26000
+# VI registers after display_close (VI off): 00003302 00000000 00000008 00000002 0000002E 03E52239 0000020D 00000C15 0C150C15 00000000 00230203 000E0204 00000400 00000400
+# v64: probe as display_close left the VI: 94020 93339 93334 93334, megabyte 4: 93321; with VI_CTRL = 0: 91360 91360 91360 91360, megabyte 4: 91293
+# VI registers with VI_CTRL = 0 (the VI off from v64 on): 00000000 00000000 00000008 00000002 00000000 03E52239 0000020D 00000C15 0C150C15 00000000 00230203 000E0204 00000400 00000400
+# v25: the vi column = what the VI shows and whether the AI plays: game = v24's row (the game's CTRL / WIDTH / X_SCALE, our status picture); game_own = the VI showing what it showed in the game (the dumped VI_ORIGIN); game_own_allregs = all the dumped VI registers; game_colour = the frame buffer the task draws into; game_z = the depth buffer (0x3DAA80); game_mb5 = 0x580280 (nothing there); game_mb0 = 0x040280 (the megabyte of the game's output FIFO); +ai = the AI playing silence at 22047 Hz from 0x07EB10 / 0x07F590 / 0x080010 (1472 bytes each, as the game). Only the game's own 8 KiB FIFO with the CPU polling. Three more columns at the end of a T line: DPC_TMEM, DPC_PIPEBUSY, DPC_BUFBUSY
+# v26: the +ai rows come after all the others (v25 lost the VI on the console after its first AI condition), the AI plays out before its DMA is switched off, two more attempts to start the VI (5, 6: after a libdragon display_init / display_close). Five more columns: VI probe after the run, VI_CTRL and VI_ORIGIN read back before the run, VI_V_CURRENT then and 1 ms later
+# v27: the vi column ends in _l<half-line> when the task was started on that half-line of the VI's field (waiting for VI_V_CURRENT just before the go); the picture is half-lines 37 to 511. The game starts its task near half-line 44
+# v28: the VI is not switched off and on around the runs any more. Phase 0: every task with the VI off (as libdragon's display_close leaves it). Then the VI is switched on once, during the vertical blanking (the console's timings, the game's CTRL / WIDTH / X_SCALE), and stays on: before a run VI_ORIGIN is set to what the game showed (written on half-line 516), after it back to the status picture. The probe is taken on half-lines 100 to 170 (inside the picture). Every VI row starts on a half-line (_l<n>). The VI interrupt is masked after display_close (libdragon's handler would write VI_H_VIDEO = 0 on every interrupt). _quiet = the polling loop reads SP_STATUS, MI_INTR and AI_STATUS only (no DPC_END / DPC_CURRENT; no U / TR line). The last two columns of a T line: VI_V_CURRENT after the probe and at the go. attempts 0 = the probe before the run was below 1.02 x the VI-off value: ignore the row
+# v45: nine tasks of the intro without a load; the VI on (showing what the game showed), start on half-line 44, the AI playing. bar_f<n> = frame n of the first scene as the in-game logger counts them (bar_s1716 = frame 10). vi column (none) = waiting without a bus access (SP / DP interrupt seen in Cause); _spin_sp = the wait of the in-game logger (lw SP_STATUS in a loop until halt). cpu column idle = the game's 8 KiB FIFO (the real task), idle+bigfifo+frozen = the RSP alone (t_sp), then the RDP alone (t_dp).
+# status picture (what the VI shows between the runs) at 6454C0, chase buffer at 61D430
+# v23: the last two columns of a T line = VI probe (ticks of 4096 dependent line fills before the run; 91360 with the VI off) and the attempts needed to get the VI running (0 = it could NOT be confirmed running: ignore the row). cpu column suffix +rsp_spin = as +replay_skip, but the RSP runs an empty loop for as long as the task ran (no transfer at all)
+# start mgc_e7790 q_off_frozen +bigfifo+frozen
+T	mgc_e7790	q_off_frozen	idle+bigfifo+frozen	0	422353	1218854	1219456	1	1626243	36631	8154408	000000AA	91766	1	0	1625165	1625165	91955	0000	000000	0	0	0
+L	mgc_e7790	q_off_frozen	idle+bigfifo+frozen	0	36631	105975	0	000
+W	mgc_e7790	q_off_frozen	0	781256	67928	0
+J	mgc_e7790	q_off_frozen	0	0	0
+N	mgc_e7790	q_off_frozen	20108	3806	0	1	147	307	627	0	1	0	28	5	293	146	147
+F	mgc_e7790	q_off_frozen	796000	7E6001	7C6D28
+M	mgc_e7790	q_off_frozen	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	q_off_frozen	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	q_off_frozen	idle+bigfifo+frozen	1	422238	1312538	1313093	1	1750996	36651	8154408	000000AA	91839	1	0	1750088	1750088	91956	0000	000000	0	0	0
+L	mgc_e7790	q_off_frozen	idle+bigfifo+frozen	1	36651	114128	0	000
+W	mgc_e7790	q_off_frozen	1	781265	67931	0
+J	mgc_e7790	q_off_frozen	1	0	0
+# start mgc_e7790 s_none +bigfifo+frozen
+T	mgc_e7790	s_none	idle+bigfifo+frozen	0	422256	237054	237849	1	317485	36647	8154408	000000AA	91911	1	0	316147	316147	91946	0000	000000	0	0	0
+L	mgc_e7790	s_none	idle+bigfifo+frozen	0	36647	20587	1157	200
+J	mgc_e7790	s_none	0	0	0
+N	mgc_e7790	s_none	20108	3806	0	1	147	307	627	0	1	23914	28	5	293	146	147
+F	mgc_e7790	s_none	796000	7E6001	7C6D28
+M	mgc_e7790	s_none	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	s_none	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	s_none	idle+bigfifo+frozen	1	422230	237030	237759	1	317364	36649	8154408	000000AA	91912	1	0	316121	316121	91946	0000	000000	0	0	0
+L	mgc_e7790	s_none	idle+bigfifo+frozen	1	36649	20590	1157	200
+J	mgc_e7790	s_none	1	0	0
+# start mgc_e7790 d_none +bigfifo+frozen
+T	mgc_e7790	d_none	idle+bigfifo+frozen	0	422224	237054	237853	1	317489	36648	8154408	000000AA	91912	1	0	316147	316147	91946	0000	000000	0	0	0
+L	mgc_e7790	d_none	idle+bigfifo+frozen	0	36648	20587	1157	200
+J	mgc_e7790	d_none	0	0	0
+N	mgc_e7790	d_none	20108	3806	0	1	147	307	627	0	1	23914	28	5	293	146	147
+F	mgc_e7790	d_none	796000	7E6001	7C6D28
+M	mgc_e7790	d_none	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	d_none	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	d_none	idle+bigfifo+frozen	1	422239	237029	237759	1	317364	36651	8154408	000000AA	91911	1	0	316121	316121	91946	0000	000000	0	0	0
+L	mgc_e7790	d_none	idle+bigfifo+frozen	1	36651	20590	1157	200
+J	mgc_e7790	d_none	1	0	0
+# start mgc_e7790 v_s_h30_w01 +bigfifo+frozen
+T	mgc_e7790	v_s_h30_w01	idle+bigfifo+frozen	0	422224	816458	817333	1	1090131	36648	8154408	000000AA	91860	1	0	1088694	1088694	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h30_w01	idle+bigfifo+frozen	0	36648	70970	569	200
+J	mgc_e7790	v_s_h30_w01	0	0	0
+N	mgc_e7790	v_s_h30_w01	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	v_s_h30_w01	796000	7E6001	7C6D28
+M	mgc_e7790	v_s_h30_w01	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	v_s_h30_w01	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_s_h30_w01	idle+bigfifo+frozen	1	422239	816433	817264	1	1090039	36651	8154408	000000AA	91967	1	0	1088668	1088668	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h30_w01	idle+bigfifo+frozen	1	36651	70973	569	200
+J	mgc_e7790	v_s_h30_w01	1	0	0
+# start mgc_e7790 v_s_h30_w04 +bigfifo+frozen
+T	mgc_e7790	v_s_h30_w04	idle+bigfifo+frozen	0	422224	940866	941741	1	1256007	36648	8154408	000000AA	91762	1	0	1254564	1254564	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h30_w04	idle+bigfifo+frozen	0	36648	81788	569	200
+J	mgc_e7790	v_s_h30_w04	0	0	0
+N	mgc_e7790	v_s_h30_w04	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	v_s_h30_w04	796000	7E6001	7C6D28
+M	mgc_e7790	v_s_h30_w04	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	v_s_h30_w04	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_s_h30_w04	idle+bigfifo+frozen	1	422238	940840	941671	1	1255914	36651	8154408	000000AA	91952	1	0	1254537	1254537	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h30_w04	idle+bigfifo+frozen	1	36651	81791	569	200
+J	mgc_e7790	v_s_h30_w04	1	0	0
+# start mgc_e7790 v_s_h30_w08 +bigfifo+frozen
+T	mgc_e7790	v_s_h30_w08	idle+bigfifo+frozen	0	422255	1005392	1006241	1	1342008	36647	8154408	000000AA	91782	1	0	1340600	1340600	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h30_w08	idle+bigfifo+frozen	0	36647	87399	569	200
+J	mgc_e7790	v_s_h30_w08	0	0	0
+N	mgc_e7790	v_s_h30_w08	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	v_s_h30_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_s_h30_w08	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	v_s_h30_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_s_h30_w08	idle+bigfifo+frozen	1	422230	1005367	1006172	1	1341916	36649	8154408	000000AA	91591	1	0	1340574	1340574	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h30_w08	idle+bigfifo+frozen	1	36649	87402	569	200
+J	mgc_e7790	v_s_h30_w08	1	0	0
+# start mgc_e7790 v_s_h30_w12 +bigfifo+frozen
+T	mgc_e7790	v_s_h30_w12	idle+bigfifo+frozen	0	422224	1087847	1088799	1	1452084	36648	8154408	000000AA	91684	1	0	1450551	1450551	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h30_w12	idle+bigfifo+frozen	0	36648	94569	569	200
+J	mgc_e7790	v_s_h30_w12	0	0	0
+N	mgc_e7790	v_s_h30_w12	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	v_s_h30_w12	796000	7E6001	7C6D28
+M	mgc_e7790	v_s_h30_w12	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	v_s_h30_w12	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_s_h30_w12	idle+bigfifo+frozen	1	422239	1087834	1088717	1	1451974	36651	8154408	000000AA	91594	1	0	1450525	1450525	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h30_w12	idle+bigfifo+frozen	1	36651	94573	569	200
+J	mgc_e7790	v_s_h30_w12	1	0	0
+# start mgc_e7790 v_x_h30_w01 +bigfifo+frozen
+T	mgc_e7790	v_x_h30_w01	idle+bigfifo+frozen	0	422224	441029	441853	1	589490	36648	8154408	000000AA	91695	1	0	588122	588122	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w01	idle+bigfifo+frozen	0	36648	38324	551	200
+J	mgc_e7790	v_x_h30_w01	0	0	0
+N	mgc_e7790	v_x_h30_w01	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	v_x_h30_w01	796000	7E6001	7C6D28
+M	mgc_e7790	v_x_h30_w01	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_x_h30_w01	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_x_h30_w01	idle+bigfifo+frozen	1	422239	441004	441785	1	589399	36651	8154408	000000AA	91592	1	0	588095	588095	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w01	idle+bigfifo+frozen	1	36651	38327	551	200
+J	mgc_e7790	v_x_h30_w01	1	0	0
+# start mgc_e7790 v_x_h30_w02 +bigfifo+frozen
+T	mgc_e7790	v_x_h30_w02	idle+bigfifo+frozen	0	422224	453829	454653	1	606557	36648	8154408	000000AA	91659	1	0	605193	605193	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w02	idle+bigfifo+frozen	0	36648	39437	551	200
+J	mgc_e7790	v_x_h30_w02	0	0	0
+N	mgc_e7790	v_x_h30_w02	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	v_x_h30_w02	796000	7E6001	7C6D28
+M	mgc_e7790	v_x_h30_w02	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_x_h30_w02	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_x_h30_w02	idle+bigfifo+frozen	1	422238	453815	454570	1	606446	36651	8154408	000000AA	91591	1	0	605167	605167	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w02	idle+bigfifo+frozen	1	36651	39441	551	200
+J	mgc_e7790	v_x_h30_w02	1	0	0
+# start mgc_e7790 v_x_h30_w04 +bigfifo+frozen
+T	mgc_e7790	v_x_h30_w04	idle+bigfifo+frozen	0	422255	496196	497071	1	663113	36647	8154408	000000AA	91632	1	0	661669	661669	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w04	idle+bigfifo+frozen	0	36647	43121	551	200
+J	mgc_e7790	v_x_h30_w04	0	0	0
+N	mgc_e7790	v_x_h30_w04	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	v_x_h30_w04	796000	7E6001	7C6D28
+M	mgc_e7790	v_x_h30_w04	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_x_h30_w04	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_x_h30_w04	idle+bigfifo+frozen	1	422231	496170	497001	1	663020	36649	8154408	000000AA	91579	1	0	661643	661643	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w04	idle+bigfifo+frozen	1	36649	43124	551	200
+J	mgc_e7790	v_x_h30_w04	1	0	0
+# start mgc_e7790 v_x_h30_w08 +bigfifo+frozen
+T	mgc_e7790	v_x_h30_w08	idle+bigfifo+frozen	0	422224	585780	586579	1	782458	36648	8154408	000000AA	91780	1	0	781129	781129	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w08	idle+bigfifo+frozen	0	36648	50911	551	200
+J	mgc_e7790	v_x_h30_w08	0	0	0
+N	mgc_e7790	v_x_h30_w08	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	v_x_h30_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_x_h30_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_x_h30_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_x_h30_w08	idle+bigfifo+frozen	1	422239	585766	586521	1	782381	36651	8154408	000000AA	91907	1	0	781103	781103	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w08	idle+bigfifo+frozen	1	36651	50915	551	200
+J	mgc_e7790	v_x_h30_w08	1	0	0
+# start mgc_e7790 v_x_h30_w12 +bigfifo+frozen
+T	mgc_e7790	v_x_h30_w12	idle+bigfifo+frozen	0	422224	600650	601704	1	802624	36648	8154408	000000AA	91801	1	0	800947	800947	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w12	idle+bigfifo+frozen	0	36648	52204	551	200
+J	mgc_e7790	v_x_h30_w12	0	0	0
+N	mgc_e7790	v_x_h30_w12	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	v_x_h30_w12	796000	7E6001	7C6D28
+M	mgc_e7790	v_x_h30_w12	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_x_h30_w12	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_x_h30_w12	idle+bigfifo+frozen	1	422239	600625	601635	1	802532	36651	8154408	000000AA	91938	1	0	800921	800921	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h30_w12	idle+bigfifo+frozen	1	36651	52207	551	200
+J	mgc_e7790	v_x_h30_w12	1	0	0
+# start mgc_e7790 v_y_h30_w01 +bigfifo+frozen
+T	mgc_e7790	v_y_h30_w01	idle+bigfifo+frozen	0	422224	398295	399426	1	532920	36648	8154408	000000AA	91824	1	0	531147	531147	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h30_w01	idle+bigfifo+frozen	0	36648	34608	993	200
+J	mgc_e7790	v_y_h30_w01	0	0	0
+N	mgc_e7790	v_y_h30_w01	20108	3806	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	v_y_h30_w01	796000	7E6001	7C6D28
+M	mgc_e7790	v_y_h30_w01	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_y_h30_w01	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_y_h30_w01	idle+bigfifo+frozen	1	422238	398282	399343	1	532810	36651	8154408	000000AA	91784	1	0	531121	531121	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h30_w01	idle+bigfifo+frozen	1	36651	34612	993	200
+J	mgc_e7790	v_y_h30_w01	1	0	0
+# start mgc_e7790 v_y_h30_w04 +bigfifo+frozen
+T	mgc_e7790	v_y_h30_w04	idle+bigfifo+frozen	0	422255	433405	434306	1	579427	36647	8154408	000000AA	91783	1	0	577949	577949	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h30_w04	idle+bigfifo+frozen	0	36647	37661	993	200
+J	mgc_e7790	v_y_h30_w04	0	0	0
+N	mgc_e7790	v_y_h30_w04	20108	3806	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	v_y_h30_w04	796000	7E6001	7C6D28
+M	mgc_e7790	v_y_h30_w04	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_y_h30_w04	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_y_h30_w04	idle+bigfifo+frozen	1	422230	433379	434236	1	579335	36649	8154408	000000AA	91920	1	0	577923	577923	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h30_w04	idle+bigfifo+frozen	1	36649	37664	993	200
+J	mgc_e7790	v_y_h30_w04	1	0	0
+# start mgc_e7790 v_y_h30_w08 +bigfifo+frozen
+T	mgc_e7790	v_y_h30_w08	idle+bigfifo+frozen	0	422224	450978	451750	1	602686	36648	8154408	000000AA	91630	1	0	601389	601389	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h30_w08	idle+bigfifo+frozen	0	36648	39189	993	200
+J	mgc_e7790	v_y_h30_w08	0	0	0
+N	mgc_e7790	v_y_h30_w08	20108	3806	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	v_y_h30_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_y_h30_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_y_h30_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_y_h30_w08	idle+bigfifo+frozen	1	422239	450963	451667	1	602575	36651	8154408	000000AA	91836	1	0	601363	601363	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h30_w08	idle+bigfifo+frozen	1	36651	39193	993	200
+J	mgc_e7790	v_y_h30_w08	1	0	0
+# start mgc_e7790 v_b_h30_w01 +bigfifo+frozen
+T	mgc_e7790	v_b_h30_w01	idle+bigfifo+frozen	0	422224	527085	527883	1	704196	36648	8154408	000000AA	91632	1	0	702866	702866	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h30_w01	idle+bigfifo+frozen	0	36648	45807	966	200
+J	mgc_e7790	v_b_h30_w01	0	0	0
+N	mgc_e7790	v_b_h30_w01	22638	1276	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	v_b_h30_w01	796000	7E6001	7C6D28
+M	mgc_e7790	v_b_h30_w01	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_b_h30_w01	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_b_h30_w01	idle+bigfifo+frozen	1	422239	527070	527800	1	704086	36651	8154408	000000AA	91593	1	0	702839	702839	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h30_w01	idle+bigfifo+frozen	1	36651	45811	966	200
+J	mgc_e7790	v_b_h30_w01	1	0	0
+# start mgc_e7790 v_b_h30_w04 +bigfifo+frozen
+T	mgc_e7790	v_b_h30_w04	idle+bigfifo+frozen	0	422224	568163	569166	1	759239	36648	8154408	000000AA	91629	1	0	757627	757627	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h30_w04	idle+bigfifo+frozen	0	36648	49379	966	200
+J	mgc_e7790	v_b_h30_w04	0	0	0
+N	mgc_e7790	v_b_h30_w04	22638	1276	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	v_b_h30_w04	796000	7E6001	7C6D28
+M	mgc_e7790	v_b_h30_w04	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_b_h30_w04	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_b_h30_w04	idle+bigfifo+frozen	1	422239	568137	569070	1	759113	36651	8154408	000000AA	91591	1	0	757601	757601	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h30_w04	idle+bigfifo+frozen	1	36651	49382	966	200
+J	mgc_e7790	v_b_h30_w04	1	0	0
+# start mgc_e7790 v_b_h30_w08 +bigfifo+frozen
+T	mgc_e7790	v_b_h30_w08	idle+bigfifo+frozen	0	422255	608829	609857	1	813495	36647	8154408	000000AA	91632	1	0	811856	811856	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h30_w08	idle+bigfifo+frozen	0	36647	52913	966	200
+J	mgc_e7790	v_b_h30_w08	0	0	0
+N	mgc_e7790	v_b_h30_w08	22638	1276	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	v_b_h30_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_b_h30_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_b_h30_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_b_h30_w08	idle+bigfifo+frozen	1	422230	608816	609800	1	813419	36649	8154408	000000AA	91594	1	0	811830	811830	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h30_w08	idle+bigfifo+frozen	1	36649	52917	966	200
+J	mgc_e7790	v_b_h30_w08	1	0	0
+# start mgc_e7790 v_c_h30_w01 +bigfifo+frozen
+T	mgc_e7790	v_c_h30_w01	idle+bigfifo+frozen	0	422224	479406	480229	1	640658	36648	8154408	000000AA	91645	1	0	639294	639294	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h30_w01	idle+bigfifo+frozen	0	36648	41661	961	200
+J	mgc_e7790	v_c_h30_w01	0	0	0
+N	mgc_e7790	v_c_h30_w01	21384	2530	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	v_c_h30_w01	796000	7E6001	7C6D28
+M	mgc_e7790	v_c_h30_w01	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_c_h30_w01	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_c_h30_w01	idle+bigfifo+frozen	1	422238	479391	480146	1	640547	36651	8154408	000000AA	91594	1	0	639267	639267	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h30_w01	idle+bigfifo+frozen	1	36651	41665	961	200
+J	mgc_e7790	v_c_h30_w01	1	0	0
+# start mgc_e7790 v_c_h30_w04 +bigfifo+frozen
+T	mgc_e7790	v_c_h30_w04	idle+bigfifo+frozen	0	422224	529602	530783	1	708064	36648	8154408	000000AA	91628	1	0	706219	706219	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h30_w04	idle+bigfifo+frozen	0	36648	46026	961	200
+J	mgc_e7790	v_c_h30_w04	0	0	0
+N	mgc_e7790	v_c_h30_w04	21384	2530	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	v_c_h30_w04	796000	7E6001	7C6D28
+M	mgc_e7790	v_c_h30_w04	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_c_h30_w04	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_c_h30_w04	idle+bigfifo+frozen	1	422239	529577	530714	1	707972	36651	8154408	000000AA	91805	1	0	706192	706192	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h30_w04	idle+bigfifo+frozen	1	36651	46029	961	200
+J	mgc_e7790	v_c_h30_w04	1	0	0
+# start mgc_e7790 v_c_h30_w08 +bigfifo+frozen
+T	mgc_e7790	v_c_h30_w08	idle+bigfifo+frozen	0	422224	567817	568565	1	758439	36648	8154408	000000AA	91772	1	0	757173	757173	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h30_w08	idle+bigfifo+frozen	0	36648	49349	961	200
+J	mgc_e7790	v_c_h30_w08	0	0	0
+N	mgc_e7790	v_c_h30_w08	21384	2530	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	v_c_h30_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_c_h30_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_c_h30_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_c_h30_w08	idle+bigfifo+frozen	1	422239	567804	568508	1	758362	36651	8154408	000000AA	91991	1	0	757147	757147	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h30_w08	idle+bigfifo+frozen	1	36651	49353	961	200
+J	mgc_e7790	v_c_h30_w08	1	0	0
+# start mgc_e7790 v_s_h08_w08 +bigfifo+frozen
+T	mgc_e7790	v_s_h08_w08	idle+bigfifo+frozen	0	422256	433819	434873	1	580182	36647	8154408	000000AA	92379	1	0	578511	578511	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h08_w08	idle+bigfifo+frozen	0	36647	37697	569	200
+J	mgc_e7790	v_s_h08_w08	0	0	0
+N	mgc_e7790	v_s_h08_w08	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	v_s_h08_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_s_h08_w08	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	v_s_h08_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_s_h08_w08	idle+bigfifo+frozen	1	422230	433805	434815	1	580106	36649	8154408	000000AA	91930	1	0	578485	578485	91938	0000	000000	0	0	0
+L	mgc_e7790	v_s_h08_w08	idle+bigfifo+frozen	1	36649	37701	569	200
+J	mgc_e7790	v_s_h08_w08	1	0	0
+# start mgc_e7790 v_x_h08_w08 +bigfifo+frozen
+T	mgc_e7790	v_x_h08_w08	idle+bigfifo+frozen	0	422224	318118	319222	1	425982	36648	8154408	000000AA	92393	1	0	424244	424244	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h08_w08	idle+bigfifo+frozen	0	36648	27636	551	200
+J	mgc_e7790	v_x_h08_w08	0	0	0
+N	mgc_e7790	v_x_h08_w08	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	v_x_h08_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_x_h08_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_x_h08_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_x_h08_w08	idle+bigfifo+frozen	1	422239	318103	319139	1	425872	36651	8154408	000000AA	91913	1	0	424218	424218	91946	0000	000000	0	0	0
+L	mgc_e7790	v_x_h08_w08	idle+bigfifo+frozen	1	36651	27640	551	200
+J	mgc_e7790	v_x_h08_w08	1	0	0
+# start mgc_e7790 v_y_h08_w08 +bigfifo+frozen
+T	mgc_e7790	v_y_h08_w08	idle+bigfifo+frozen	0	422224	291219	291942	1	389608	36648	8154408	000000AA	92326	1	0	388371	388371	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h08_w08	idle+bigfifo+frozen	0	36648	25297	993	200
+J	mgc_e7790	v_y_h08_w08	0	0	0
+N	mgc_e7790	v_y_h08_w08	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	v_y_h08_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_y_h08_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_y_h08_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_y_h08_w08	idle+bigfifo+frozen	1	422239	291194	291821	1	389447	36651	8154408	000000AA	91937	1	0	388344	388344	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h08_w08	idle+bigfifo+frozen	1	36651	25300	993	200
+J	mgc_e7790	v_y_h08_w08	1	0	0
+# start mgc_e7790 v_y_h08_w01 +bigfifo+frozen
+T	mgc_e7790	v_y_h08_w01	idle+bigfifo+frozen	0	422224	277074	277950	1	370952	36648	8154408	000000AA	92130	1	0	369509	369509	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h08_w01	idle+bigfifo+frozen	0	36648	24067	993	200
+J	mgc_e7790	v_y_h08_w01	0	0	0
+N	mgc_e7790	v_y_h08_w01	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	v_y_h08_w01	796000	7E6001	7C6D28
+M	mgc_e7790	v_y_h08_w01	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_y_h08_w01	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_y_h08_w01	idle+bigfifo+frozen	1	422239	277048	277880	1	370860	36651	8154408	000000AA	91611	1	0	369483	369483	91946	0000	000000	0	0	0
+L	mgc_e7790	v_y_h08_w01	idle+bigfifo+frozen	1	36651	24070	993	200
+J	mgc_e7790	v_y_h08_w01	1	0	0
+# start mgc_e7790 v_b_h08_w08 +bigfifo+frozen
+T	mgc_e7790	v_b_h08_w08	idle+bigfifo+frozen	0	422256	332493	333215	1	444639	36647	8154408	000000AA	92134	1	0	443413	443413	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h08_w08	idle+bigfifo+frozen	0	36647	28886	966	200
+J	mgc_e7790	v_b_h08_w08	0	0	0
+N	mgc_e7790	v_b_h08_w08	18436	5478	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	v_b_h08_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_b_h08_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_b_h08_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_b_h08_w08	idle+bigfifo+frozen	1	422230	332479	333668	1	445242	36649	8154408	000000AA	91594	1	0	443387	443387	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h08_w08	idle+bigfifo+frozen	1	36649	28890	966	200
+J	mgc_e7790	v_b_h08_w08	1	0	0
+# start mgc_e7790 v_b_h08_w01 +bigfifo+frozen
+T	mgc_e7790	v_b_h08_w01	idle+bigfifo+frozen	0	422224	310585	311664	1	415904	36648	8154408	000000AA	92149	1	0	414201	414201	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h08_w01	idle+bigfifo+frozen	0	36648	26981	966	200
+J	mgc_e7790	v_b_h08_w01	0	0	0
+N	mgc_e7790	v_b_h08_w01	18436	5478	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	v_b_h08_w01	796000	7E6001	7C6D28
+M	mgc_e7790	v_b_h08_w01	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_b_h08_w01	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_b_h08_w01	idle+bigfifo+frozen	1	422239	310571	311581	1	415794	36651	8154408	000000AA	91594	1	0	414175	414175	91946	0000	000000	0	0	0
+L	mgc_e7790	v_b_h08_w01	idle+bigfifo+frozen	1	36651	26985	966	200
+J	mgc_e7790	v_b_h08_w01	1	0	0
+# start mgc_e7790 v_c_h08_w08 +bigfifo+frozen
+T	mgc_e7790	v_c_h08_w08	idle+bigfifo+frozen	0	422224	322686	323892	1	432209	36648	8154408	000000AA	92129	1	0	430326	430326	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h08_w08	idle+bigfifo+frozen	0	36648	28031	961	200
+J	mgc_e7790	v_c_h08_w08	0	0	0
+N	mgc_e7790	v_c_h08_w08	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	v_c_h08_w08	796000	7E6001	7C6D28
+M	mgc_e7790	v_c_h08_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_c_h08_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_c_h08_w08	idle+bigfifo+frozen	1	422239	322661	323824	1	432117	36651	8154408	000000AA	91593	1	0	430299	430299	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h08_w08	idle+bigfifo+frozen	1	36651	28034	961	200
+J	mgc_e7790	v_c_h08_w08	1	0	0
+# start mgc_e7790 v_c_h08_w01 +bigfifo+frozen
+T	mgc_e7790	v_c_h08_w01	idle+bigfifo+frozen	0	422224	298936	300041	1	400406	36648	8154408	000000AA	92134	1	0	398670	398670	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h08_w01	idle+bigfifo+frozen	0	36648	25968	961	200
+J	mgc_e7790	v_c_h08_w01	0	0	0
+N	mgc_e7790	v_c_h08_w01	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	v_c_h08_w01	796000	7E6001	7C6D28
+M	mgc_e7790	v_c_h08_w01	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	v_c_h08_w01	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	v_c_h08_w01	idle+bigfifo+frozen	1	422239	298922	299957	1	400295	36651	8154408	000000AA	91607	1	0	398643	398643	91946	0000	000000	0	0	0
+L	mgc_e7790	v_c_h08_w01	idle+bigfifo+frozen	1	36651	25972	961	200
+J	mgc_e7790	v_c_h08_w01	1	0	0
+# start mgc_e7790 u_x_w2_p0 +bigfifo+frozen
+T	mgc_e7790	u_x_w2_p0	idle+bigfifo+frozen	0	422255	441030	441854	1	589491	36647	8154408	000000AA	92300	1	0	588122	588122	91946	0000	000000	0	0	0
+L	mgc_e7790	u_x_w2_p0	idle+bigfifo+frozen	0	36647	38324	551	200
+J	mgc_e7790	u_x_w2_p0	0	0	0
+N	mgc_e7790	u_x_w2_p0	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	u_x_w2_p0	796000	7E6001	7C6D28
+M	mgc_e7790	u_x_w2_p0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_x_w2_p0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_x_w2_p0	idle+bigfifo+frozen	1	422230	441005	441785	1	589399	36649	8154408	000000AA	91885	1	0	588096	588096	91946	0000	000000	0	0	0
+L	mgc_e7790	u_x_w2_p0	idle+bigfifo+frozen	1	36649	38327	551	200
+J	mgc_e7790	u_x_w2_p0	1	0	0
+# start mgc_e7790 u_x_w4_p0 +bigfifo+frozen
+T	mgc_e7790	u_x_w4_p0	idle+bigfifo+frozen	0	422224	441044	441893	1	589543	36648	8154408	000000AA	92424	1	0	588136	588136	91946	0000	000000	0	0	0
+L	mgc_e7790	u_x_w4_p0	idle+bigfifo+frozen	0	36648	38323	551	200
+J	mgc_e7790	u_x_w4_p0	0	0	0
+N	mgc_e7790	u_x_w4_p0	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	u_x_w4_p0	796000	7E6001	7C6D28
+M	mgc_e7790	u_x_w4_p0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_x_w4_p0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_x_w4_p0	idle+bigfifo+frozen	1	422239	441019	441799	1	589418	36651	8154408	000000AA	91934	1	0	588110	588110	91946	0000	000000	0	0	0
+L	mgc_e7790	u_x_w4_p0	idle+bigfifo+frozen	1	36651	38326	551	200
+J	mgc_e7790	u_x_w4_p0	1	0	0
+# start mgc_e7790 u_x_w6_p0 +bigfifo+frozen
+T	mgc_e7790	u_x_w6_p0	idle+bigfifo+frozen	0	422224	441047	441946	1	589614	36648	8154408	000000AA	92432	1	0	588151	588151	91946	0000	000000	0	0	0
+L	mgc_e7790	u_x_w6_p0	idle+bigfifo+frozen	0	36648	38321	551	200
+J	mgc_e7790	u_x_w6_p0	0	0	0
+N	mgc_e7790	u_x_w6_p0	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	u_x_w6_p0	796000	7E6001	7C6D28
+M	mgc_e7790	u_x_w6_p0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_x_w6_p0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_x_w6_p0	idle+bigfifo+frozen	1	422238	441033	441863	1	589503	36651	8154408	000000AA	91831	1	0	588124	588124	91946	0000	000000	0	0	0
+L	mgc_e7790	u_x_w6_p0	idle+bigfifo+frozen	1	36651	38325	551	200
+J	mgc_e7790	u_x_w6_p0	1	0	0
+# start mgc_e7790 u_x_w4_p2 +bigfifo+frozen
+T	mgc_e7790	u_x_w4_p2	idle+bigfifo+frozen	0	422224	390254	391282	1	522060	36648	8154408	000000AA	92320	1	0	520419	520419	91919	0000	000000	0	0	0
+L	mgc_e7790	u_x_w4_p2	idle+bigfifo+frozen	0	36648	33906	551	200
+J	mgc_e7790	u_x_w4_p2	0	0	0
+N	mgc_e7790	u_x_w4_p2	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	u_x_w4_p2	796000	7E6001	7C6D28
+M	mgc_e7790	u_x_w4_p2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_x_w4_p2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_x_w4_p2	idle+bigfifo+frozen	1	422239	390229	391213	1	521969	36651	8154408	000000AA	91945	1	0	520393	520393	91919	0000	000000	0	0	0
+L	mgc_e7790	u_x_w4_p2	idle+bigfifo+frozen	1	36651	33909	551	200
+J	mgc_e7790	u_x_w4_p2	1	0	0
+# start mgc_e7790 u_c_w4_p0 +bigfifo+frozen
+T	mgc_e7790	u_c_w4_p0	idle+bigfifo+frozen	0	422256	479424	480223	1	640649	36647	8154408	000000AA	92134	1	0	639316	639316	91902	0000	000000	0	0	0
+L	mgc_e7790	u_c_w4_p0	idle+bigfifo+frozen	0	36647	41660	961	200
+J	mgc_e7790	u_c_w4_p0	0	0	0
+N	mgc_e7790	u_c_w4_p0	21384	2530	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	u_c_w4_p0	796000	7E6001	7C6D28
+M	mgc_e7790	u_c_w4_p0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_c_w4_p0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_c_w4_p0	idle+bigfifo+frozen	1	422230	479411	480140	1	640539	36649	8154408	000000AA	91939	1	0	639290	639290	91903	0000	000000	0	0	0
+L	mgc_e7790	u_c_w4_p0	idle+bigfifo+frozen	1	36649	41664	961	200
+J	mgc_e7790	u_c_w4_p0	1	0	0
+# start mgc_e7790 u_c_w4_p2 +bigfifo+frozen
+T	mgc_e7790	u_c_w4_p2	idle+bigfifo+frozen	0	422224	362404	363432	1	484928	36648	8154408	000000AA	92149	1	0	483287	483287	91898	0000	000000	0	0	0
+L	mgc_e7790	u_c_w4_p2	idle+bigfifo+frozen	0	36648	31483	961	200
+J	mgc_e7790	u_c_w4_p2	0	0	0
+N	mgc_e7790	u_c_w4_p2	21384	2530	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	u_c_w4_p2	796000	7E6001	7C6D28
+M	mgc_e7790	u_c_w4_p2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_c_w4_p2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_c_w4_p2	idle+bigfifo+frozen	1	422239	362383	363342	1	484808	36651	8154408	000000AA	91594	1	0	483261	483261	91898	0000	000000	0	0	0
+L	mgc_e7790	u_c_w4_p2	idle+bigfifo+frozen	1	36651	31488	961	200
+J	mgc_e7790	u_c_w4_p2	1	0	0
+# start mgc_e7790 u_s_w4_p0 +bigfifo+frozen
+T	mgc_e7790	u_s_w4_p0	idle+bigfifo+frozen	0	422224	816470	817437	1	1090268	36648	8154408	000000AA	92128	1	0	1088716	1088716	91910	0000	000000	0	0	0
+L	mgc_e7790	u_s_w4_p0	idle+bigfifo+frozen	0	36648	70967	569	200
+J	mgc_e7790	u_s_w4_p0	0	0	0
+N	mgc_e7790	u_s_w4_p0	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	u_s_w4_p0	796000	7E6001	7C6D28
+M	mgc_e7790	u_s_w4_p0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	u_s_w4_p0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_s_w4_p0	idle+bigfifo+frozen	1	422239	816460	817332	1	1090128	36651	8154408	000000AA	91594	1	0	1088690	1088690	91910	0000	000000	0	0	0
+L	mgc_e7790	u_s_w4_p0	idle+bigfifo+frozen	1	36651	70973	569	200
+J	mgc_e7790	u_s_w4_p0	1	0	0
+# start mgc_e7790 u_s_w4_p2 +bigfifo+frozen
+T	mgc_e7790	u_s_w4_p2	idle+bigfifo+frozen	0	422224	634444	635421	1	847581	36648	8154408	000000AA	92126	1	0	846004	846004	91880	0000	000000	0	0	0
+L	mgc_e7790	u_s_w4_p2	idle+bigfifo+frozen	0	36648	55140	569	200
+J	mgc_e7790	u_s_w4_p2	0	0	0
+N	mgc_e7790	u_s_w4_p2	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	u_s_w4_p2	796000	7E6001	7C6D28
+M	mgc_e7790	u_s_w4_p2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	u_s_w4_p2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_s_w4_p2	idle+bigfifo+frozen	1	422239	634419	635353	1	847489	36651	8154408	000000AA	91607	1	0	845978	845978	91880	0000	000000	0	0	0
+L	mgc_e7790	u_s_w4_p2	idle+bigfifo+frozen	1	36651	55143	569	200
+J	mgc_e7790	u_s_w4_p2	1	0	0
+# start mgc_e7790 u_s_h30_w8_p4 +bigfifo+frozen
+T	mgc_e7790	u_s_h30_w8_p4	idle+bigfifo+frozen	0	422256	816459	817359	1	1090164	36647	8154408	000000AA	92136	1	0	1088694	1088694	91928	0000	000000	0	0	0
+L	mgc_e7790	u_s_h30_w8_p4	idle+bigfifo+frozen	0	36647	70970	569	200
+J	mgc_e7790	u_s_h30_w8_p4	0	0	0
+N	mgc_e7790	u_s_h30_w8_p4	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	u_s_h30_w8_p4	796000	7E6001	7C6D28
+M	mgc_e7790	u_s_h30_w8_p4	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	u_s_h30_w8_p4	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_s_h30_w8_p4	idle+bigfifo+frozen	1	422231	816433	817264	1	1090039	36649	8154408	000000AA	91591	1	0	1088668	1088668	91928	0000	000000	0	0	0
+L	mgc_e7790	u_s_h30_w8_p4	idle+bigfifo+frozen	1	36649	70973	569	200
+J	mgc_e7790	u_s_h30_w8_p4	1	0	0
+# start mgc_e7790 t_s_h08_w12 +bigfifo+frozen
+T	mgc_e7790	t_s_h08_w12	idle+bigfifo+frozen	0	422226	419824	420962	1	561635	36647	8154408	000000AA	92134	1	0	559847	559847	91910	0000	000000	0	0	0
+L	mgc_e7790	t_s_h08_w12	idle+bigfifo+frozen	0	36647	36480	569	200
+J	mgc_e7790	t_s_h08_w12	0	0	0
+N	mgc_e7790	t_s_h08_w12	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	t_s_h08_w12	796000	7E6001	7C6D28
+M	mgc_e7790	t_s_h08_w12	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	t_s_h08_w12	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_s_h08_w12	idle+bigfifo+frozen	1	422250	419798	420893	1	561543	36650	8154408	000000AA	91638	1	0	559821	559821	91910	0000	000000	0	0	0
+L	mgc_e7790	t_s_h08_w12	idle+bigfifo+frozen	1	36650	36483	569	200
+J	mgc_e7790	t_s_h08_w12	1	0	0
+# start mgc_e7790 t_s_h08_w12_half +bigfifo+frozen
+T	mgc_e7790	t_s_h08_w12_half	idle+bigfifo+frozen	0	422224	446943	447815	1	597437	36648	8154408	000000AA	92403	1	0	596006	596006	91911	0000	000000	0	0	0
+L	mgc_e7790	t_s_h08_w12_half	idle+bigfifo+frozen	0	36648	38833	569	200
+J	mgc_e7790	t_s_h08_w12_half	0	0	0
+N	mgc_e7790	t_s_h08_w12_half	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	t_s_h08_w12_half	796000	7E6001	7C6D28
+M	mgc_e7790	t_s_h08_w12_half	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	t_s_h08_w12_half	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_s_h08_w12_half	idle+bigfifo+frozen	1	422238	446928	447705	1	597292	36651	8154408	000000AA	92031	1	0	595980	595980	91911	0000	000000	0	0	0
+L	mgc_e7790	t_s_h08_w12_half	idle+bigfifo+frozen	1	36651	38837	569	200
+J	mgc_e7790	t_s_h08_w12_half	1	0	0
+# start mgc_e7790 t_s_h04_w08 +bigfifo+frozen
+T	mgc_e7790	t_s_h04_w08	idle+bigfifo+frozen	0	422226	316875	318144	1	424544	36647	8154408	000000AA	92424	1	0	422588	422588	91930	0000	000000	0	0	0
+L	mgc_e7790	t_s_h04_w08	idle+bigfifo+frozen	0	36647	27523	569	200
+J	mgc_e7790	t_s_h04_w08	0	0	0
+N	mgc_e7790	t_s_h04_w08	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	t_s_h04_w08	796000	7E6001	7C6D28
+M	mgc_e7790	t_s_h04_w08	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	t_s_h04_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_s_h04_w08	idle+bigfifo+frozen	1	422251	316861	318060	1	424433	36650	8154408	000000AA	91930	1	0	422561	422561	91930	0000	000000	0	0	0
+L	mgc_e7790	t_s_h04_w08	idle+bigfifo+frozen	1	36650	27527	569	200
+J	mgc_e7790	t_s_h04_w08	1	0	0
+# start mgc_e7790 t_s_h16_w06 +bigfifo+frozen
+T	mgc_e7790	t_s_h16_w06	idle+bigfifo+frozen	0	422256	582905	583678	1	778590	36647	8154408	000000AA	92440	1	0	777286	777286	91938	0000	000000	0	0	0
+L	mgc_e7790	t_s_h16_w06	idle+bigfifo+frozen	0	36647	50661	569	200
+J	mgc_e7790	t_s_h16_w06	0	0	0
+N	mgc_e7790	t_s_h16_w06	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	t_s_h16_w06	796000	7E6001	7C6D28
+M	mgc_e7790	t_s_h16_w06	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	t_s_h16_w06	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_s_h16_w06	idle+bigfifo+frozen	1	422230	582880	583609	1	778498	36649	8154408	000000AA	91759	1	0	777260	777260	91938	0000	000000	0	0	0
+L	mgc_e7790	t_s_h16_w06	idle+bigfifo+frozen	1	36649	50664	569	200
+J	mgc_e7790	t_s_h16_w06	1	0	0
+# start mgc_e7790 t_y_h08_w12 +bigfifo+frozen
+T	mgc_e7790	t_y_h08_w12	idle+bigfifo+frozen	0	422224	287333	288412	1	384901	36648	8154408	000000AA	92398	1	0	383195	383195	91946	0000	000000	0	0	0
+L	mgc_e7790	t_y_h08_w12	idle+bigfifo+frozen	0	36648	24959	993	200
+J	mgc_e7790	t_y_h08_w12	0	0	0
+N	mgc_e7790	t_y_h08_w12	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	t_y_h08_w12	796000	7E6001	7C6D28
+M	mgc_e7790	t_y_h08_w12	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	t_y_h08_w12	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_y_h08_w12	idle+bigfifo+frozen	1	422239	287319	288329	1	384790	36651	8154408	000000AA	91901	1	0	383169	383169	91946	0000	000000	0	0	0
+L	mgc_e7790	t_y_h08_w12	idle+bigfifo+frozen	1	36651	24963	993	200
+J	mgc_e7790	t_y_h08_w12	1	0	0
+# start mgc_e7790 t_y_h08_w12_half +bigfifo+frozen
+T	mgc_e7790	t_y_h08_w12_half	idle+bigfifo+frozen	0	422224	294888	295967	1	394974	36648	8154408	000000AA	92129	1	0	393263	393263	91946	0000	000000	0	0	0
+L	mgc_e7790	t_y_h08_w12_half	idle+bigfifo+frozen	0	36648	25616	993	200
+J	mgc_e7790	t_y_h08_w12_half	0	0	0
+N	mgc_e7790	t_y_h08_w12_half	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	t_y_h08_w12_half	796000	7E6001	7C6D28
+M	mgc_e7790	t_y_h08_w12_half	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	t_y_h08_w12_half	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_y_h08_w12_half	idle+bigfifo+frozen	1	422239	294863	295898	1	394883	36651	8154408	000000AA	91766	1	0	393237	393237	91946	0000	000000	0	0	0
+L	mgc_e7790	t_y_h08_w12_half	idle+bigfifo+frozen	1	36651	25619	993	200
+J	mgc_e7790	t_y_h08_w12_half	1	0	0
+# start mgc_e7790 t_y_h04_w08 +bigfifo+frozen
+T	mgc_e7790	t_y_h04_w08	idle+bigfifo+frozen	0	422224	258548	259346	1	346148	36648	8154408	000000AA	92134	1	0	344815	344815	91946	0000	000000	0	0	0
+L	mgc_e7790	t_y_h04_w08	idle+bigfifo+frozen	0	36648	22456	993	200
+J	mgc_e7790	t_y_h04_w08	0	0	0
+N	mgc_e7790	t_y_h04_w08	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	t_y_h04_w08	796000	7E6001	7C6D28
+M	mgc_e7790	t_y_h04_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	t_y_h04_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_y_h04_w08	idle+bigfifo+frozen	1	422239	258534	259264	1	346037	36651	8154408	000000AA	91607	1	0	344789	344789	91946	0000	000000	0	0	0
+L	mgc_e7790	t_y_h04_w08	idle+bigfifo+frozen	1	36651	22460	993	200
+J	mgc_e7790	t_y_h04_w08	1	0	0
+# start mgc_e7790 t_y_h16_w06 +bigfifo+frozen
+T	mgc_e7790	t_y_h16_w06	idle+bigfifo+frozen	0	422255	333033	333781	1	445394	36647	8154408	000000AA	92136	1	0	444128	444128	91946	0000	000000	0	0	0
+L	mgc_e7790	t_y_h16_w06	idle+bigfifo+frozen	0	36647	28933	993	200
+J	mgc_e7790	t_y_h16_w06	0	0	0
+N	mgc_e7790	t_y_h16_w06	20108	3806	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	t_y_h16_w06	796000	7E6001	7C6D28
+M	mgc_e7790	t_y_h16_w06	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	t_y_h16_w06	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_y_h16_w06	idle+bigfifo+frozen	1	422231	333019	333672	1	445248	36649	8154408	000000AA	91591	1	0	444101	444101	91946	0000	000000	0	0	0
+L	mgc_e7790	t_y_h16_w06	idle+bigfifo+frozen	1	36649	28937	993	200
+J	mgc_e7790	t_y_h16_w06	1	0	0
+# start mgc_e7790 t_x_h08_w12 +bigfifo+frozen
+T	mgc_e7790	t_x_h08_w12	idle+bigfifo+frozen	0	422224	303098	304101	1	405821	36648	8154408	000000AA	92134	1	0	404211	404211	91946	0000	000000	0	0	0
+L	mgc_e7790	t_x_h08_w12	idle+bigfifo+frozen	0	36648	26330	551	200
+J	mgc_e7790	t_x_h08_w12	0	0	0
+N	mgc_e7790	t_x_h08_w12	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	t_x_h08_w12	796000	7E6001	7C6D28
+M	mgc_e7790	t_x_h08_w12	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	t_x_h08_w12	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_x_h08_w12	idle+bigfifo+frozen	1	422239	303073	304032	1	405729	36651	8154408	000000AA	91594	1	0	404185	404185	91946	0000	000000	0	0	0
+L	mgc_e7790	t_x_h08_w12	idle+bigfifo+frozen	1	36651	26333	551	200
+J	mgc_e7790	t_x_h08_w12	1	0	0
+# start mgc_e7790 t_x_h08_w12_half +bigfifo+frozen
+T	mgc_e7790	t_x_h08_w12_half	idle+bigfifo+frozen	0	422726	309872	311002	1	415021	36690	8154408	000000AA	92126	1	0	413754	413754	91946	0000	000000	0	0	0
+L	mgc_e7790	t_x_h08_w12_half	idle+bigfifo+frozen	0	36690	26919	551	200
+J	mgc_e7790	t_x_h08_w12_half	0	0	0
+N	mgc_e7790	t_x_h08_w12_half	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	t_x_h08_w12_half	796000	7E6001	7C6D28
+M	mgc_e7790	t_x_h08_w12_half	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	t_x_h08_w12_half	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_x_h08_w12_half	idle+bigfifo+frozen	1	422722	309812	310950	1	414951	36693	8154408	000000AA	91582	1	0	413741	413741	91946	0000	000000	0	0	0
+L	mgc_e7790	t_x_h08_w12_half	idle+bigfifo+frozen	1	36693	26919	551	200
+J	mgc_e7790	t_x_h08_w12_half	1	0	0
+# start mgc_e7790 t_x_h04_w08 +bigfifo+frozen
+T	mgc_e7790	t_x_h04_w08	idle+bigfifo+frozen	0	422726	258582	259330	1	346125	36690	8154408	000000AA	92163	1	0	345133	345133	91946	0000	000000	0	0	0
+L	mgc_e7790	t_x_h04_w08	idle+bigfifo+frozen	0	36690	22459	551	200
+J	mgc_e7790	t_x_h04_w08	0	0	0
+N	mgc_e7790	t_x_h04_w08	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	t_x_h04_w08	796000	7E6001	7C6D28
+M	mgc_e7790	t_x_h04_w08	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	t_x_h04_w08	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_x_h04_w08	idle+bigfifo+frozen	1	422722	258523	259227	1	345987	36693	8154408	000000AA	91885	1	0	345121	345121	91946	0000	000000	0	0	0
+L	mgc_e7790	t_x_h04_w08	idle+bigfifo+frozen	1	36693	22459	551	200
+J	mgc_e7790	t_x_h04_w08	1	0	0
+# start mgc_e7790 t_x_h16_w06 +bigfifo+frozen
+T	mgc_e7790	t_x_h16_w06	idle+bigfifo+frozen	0	422725	357057	358085	1	477797	36687	8154408	000000AA	92412	1	0	476122	476122	91946	0000	000000	0	0	0
+L	mgc_e7790	t_x_h16_w06	idle+bigfifo+frozen	0	36687	31022	551	200
+J	mgc_e7790	t_x_h16_w06	0	0	0
+N	mgc_e7790	t_x_h16_w06	20108	3806	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	t_x_h16_w06	796000	7E6001	7C6D28
+M	mgc_e7790	t_x_h16_w06	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	t_x_h16_w06	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	t_x_h16_w06	idle+bigfifo+frozen	1	422721	356997	358032	1	477728	36690	8154408	000000AA	91927	1	0	476110	476110	91946	0000	000000	0	0	0
+L	mgc_e7790	t_x_h16_w06	idle+bigfifo+frozen	1	36690	31022	551	200
+J	mgc_e7790	t_x_h16_w06	1	0	0
+# start mgc_e7790 f_s_w1_t0b0 +bigfifo+frozen
+T	mgc_e7790	f_s_w1_t0b0	idle+bigfifo+frozen	0	422726	382702	383653	1	511889	36690	8154408	000000AA	92431	1	0	510857	510857	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t0b0	idle+bigfifo+frozen	0	36690	33252	569	200
+J	mgc_e7790	f_s_w1_t0b0	0	0	0
+N	mgc_e7790	f_s_w1_t0b0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w1_t0b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w1_t0b0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w1_t0b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w1_t0b0	idle+bigfifo+frozen	1	422238	383067	384231	1	512660	36651	8154408	000000AA	91932	1	0	510844	510844	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t0b0	idle+bigfifo+frozen	1	36651	33289	569	200
+J	mgc_e7790	f_s_w1_t0b0	1	0	0
+# start mgc_e7790 f_s_w1_t1b0 +bigfifo+frozen
+T	mgc_e7790	f_s_w1_t1b0	idle+bigfifo+frozen	0	422224	377020	377921	1	504247	36648	8154408	000000AA	92292	1	0	502780	502780	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t1b0	idle+bigfifo+frozen	0	36648	32758	569	200
+J	mgc_e7790	f_s_w1_t1b0	0	0	0
+N	mgc_e7790	f_s_w1_t1b0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w1_t1b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w1_t1b0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w1_t1b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w1_t1b0	idle+bigfifo+frozen	1	422239	377006	377838	1	504137	36651	8154408	000000AA	91963	1	0	502754	502754	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t1b0	idle+bigfifo+frozen	1	36651	32762	569	200
+J	mgc_e7790	f_s_w1_t1b0	1	0	0
+# start mgc_e7790 f_s_w1_t2b0 +bigfifo+frozen
+T	mgc_e7790	f_s_w1_t2b0	idle+bigfifo+frozen	0	422224	377021	377922	1	504248	36648	8154408	000000AA	92135	1	0	502780	502780	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t2b0	idle+bigfifo+frozen	0	36648	32758	569	200
+J	mgc_e7790	f_s_w1_t2b0	0	0	0
+N	mgc_e7790	f_s_w1_t2b0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w1_t2b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w1_t2b0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w1_t2b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w1_t2b0	idle+bigfifo+frozen	1	422238	377007	377839	1	504137	36651	8154408	000000AA	91923	1	0	502754	502754	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t2b0	idle+bigfifo+frozen	1	36651	32762	569	200
+J	mgc_e7790	f_s_w1_t2b0	1	0	0
+# start mgc_e7790 f_s_w1_t3b0 +bigfifo+frozen
+T	mgc_e7790	f_s_w1_t3b0	idle+bigfifo+frozen	0	422256	379678	380834	1	508130	36647	8154408	000000AA	92116	1	0	506318	506318	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t3b0	idle+bigfifo+frozen	0	36647	32989	569	200
+J	mgc_e7790	f_s_w1_t3b0	0	0	0
+N	mgc_e7790	f_s_w1_t3b0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w1_t3b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w1_t3b0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w1_t3b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w1_t3b0	idle+bigfifo+frozen	1	422231	379652	380764	1	508037	36649	8154408	000000AA	91591	1	0	506292	506292	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t3b0	idle+bigfifo+frozen	1	36649	32992	569	200
+J	mgc_e7790	f_s_w1_t3b0	1	0	0
+# start mgc_e7790 f_s_w1_t0b1 +bigfifo+frozen
+T	mgc_e7790	f_s_w1_t0b1	idle+bigfifo+frozen	0	422224	405437	406414	1	542238	36648	8154408	000000AA	92125	1	0	540673	540673	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t0b1	idle+bigfifo+frozen	0	36648	35229	569	200
+J	mgc_e7790	f_s_w1_t0b1	0	0	0
+N	mgc_e7790	f_s_w1_t0b1	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w1_t0b1	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w1_t0b1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w1_t0b1	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w1_t0b1	idle+bigfifo+frozen	1	422239	405423	406331	1	542128	36651	8154408	000000AA	91594	1	0	540647	540647	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t0b1	idle+bigfifo+frozen	1	36651	35233	569	200
+J	mgc_e7790	f_s_w1_t0b1	1	0	0
+# start mgc_e7790 f_s_w1_t0b2 +bigfifo+frozen
+T	mgc_e7790	f_s_w1_t0b2	idle+bigfifo+frozen	0	422224	405438	406415	1	542238	36648	8154408	000000AA	92120	1	0	540673	540673	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t0b2	idle+bigfifo+frozen	0	36648	35229	569	200
+J	mgc_e7790	f_s_w1_t0b2	0	0	0
+N	mgc_e7790	f_s_w1_t0b2	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w1_t0b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w1_t0b2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w1_t0b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w1_t0b2	idle+bigfifo+frozen	1	422239	405424	406332	1	542128	36651	8154408	000000AA	91592	1	0	540647	540647	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t0b2	idle+bigfifo+frozen	1	36651	35233	569	200
+J	mgc_e7790	f_s_w1_t0b2	1	0	0
+# start mgc_e7790 f_s_w1_t0b3 +bigfifo+frozen
+T	mgc_e7790	f_s_w1_t0b3	idle+bigfifo+frozen	0	422224	402792	403539	1	538405	36648	8154408	000000AA	92115	1	0	537135	537135	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t0b3	idle+bigfifo+frozen	0	36648	34999	569	200
+J	mgc_e7790	f_s_w1_t0b3	0	0	0
+N	mgc_e7790	f_s_w1_t0b3	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w1_t0b3	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w1_t0b3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w1_t0b3	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w1_t0b3	idle+bigfifo+frozen	1	422239	402767	403420	1	538246	36651	8154408	000000AA	91591	1	0	537109	537109	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t0b3	idle+bigfifo+frozen	1	36651	35002	569	200
+J	mgc_e7790	f_s_w1_t0b3	1	0	0
+# start mgc_e7790 f_s_w1_t2b2 +bigfifo+frozen
+T	mgc_e7790	f_s_w1_t2b2	idle+bigfifo+frozen	0	422256	399376	400583	1	534464	36647	8154408	000000AA	92115	1	0	532582	532582	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t2b2	idle+bigfifo+frozen	0	36647	34702	569	200
+J	mgc_e7790	f_s_w1_t2b2	0	0	0
+N	mgc_e7790	f_s_w1_t2b2	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w1_t2b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w1_t2b2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w1_t2b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w1_t2b2	idle+bigfifo+frozen	1	422230	399351	400514	1	534372	36649	8154408	000000AA	91613	1	0	532556	532556	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w1_t2b2	idle+bigfifo+frozen	1	36649	34705	569	200
+J	mgc_e7790	f_s_w1_t2b2	1	0	0
+# start mgc_e7790 f_s_w4_t0b0 +bigfifo+frozen
+T	mgc_e7790	f_s_w4_t0b0	idle+bigfifo+frozen	0	422224	416271	417452	1	556954	36648	8154408	000000AA	92351	1	0	555102	555102	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t0b0	idle+bigfifo+frozen	0	36648	36171	569	200
+J	mgc_e7790	f_s_w4_t0b0	0	0	0
+N	mgc_e7790	f_s_w4_t0b0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w4_t0b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w4_t0b0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w4_t0b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w4_t0b0	idle+bigfifo+frozen	1	422238	416244	417382	1	556862	36651	8154408	000000AA	91927	1	0	555076	555076	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t0b0	idle+bigfifo+frozen	1	36651	36174	569	200
+J	mgc_e7790	f_s_w4_t0b0	1	0	0
+# start mgc_e7790 f_s_w4_t1b0 +bigfifo+frozen
+T	mgc_e7790	f_s_w4_t1b0	idle+bigfifo+frozen	0	422224	410199	411048	1	548416	36648	8154408	000000AA	92390	1	0	547012	547012	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t1b0	idle+bigfifo+frozen	0	36648	35643	569	200
+J	mgc_e7790	f_s_w4_t1b0	0	0	0
+N	mgc_e7790	f_s_w4_t1b0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w4_t1b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w4_t1b0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w4_t1b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w4_t1b0	idle+bigfifo+frozen	1	422239	410172	410978	1	548324	36651	8154408	000000AA	91937	1	0	546985	546985	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t1b0	idle+bigfifo+frozen	1	36651	35646	569	200
+J	mgc_e7790	f_s_w4_t1b0	1	0	0
+# start mgc_e7790 f_s_w4_t2b0 +bigfifo+frozen
+T	mgc_e7790	f_s_w4_t2b0	idle+bigfifo+frozen	0	422224	410199	411048	1	548416	36648	8154408	000000AA	92432	1	0	547012	547012	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t2b0	idle+bigfifo+frozen	0	36648	35643	569	200
+J	mgc_e7790	f_s_w4_t2b0	0	0	0
+N	mgc_e7790	f_s_w4_t2b0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w4_t2b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w4_t2b0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w4_t2b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w4_t2b0	idle+bigfifo+frozen	1	422239	410173	410979	1	548324	36651	8154408	000000AA	91767	1	0	546986	546986	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t2b0	idle+bigfifo+frozen	1	36651	35646	569	200
+J	mgc_e7790	f_s_w4_t2b0	1	0	0
+# start mgc_e7790 f_s_w4_t3b0 +bigfifo+frozen
+T	mgc_e7790	f_s_w4_t3b0	idle+bigfifo+frozen	0	422255	410969	411691	1	549273	36647	8154408	000000AA	92333	1	0	548035	548035	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t3b0	idle+bigfifo+frozen	0	36647	35710	569	200
+J	mgc_e7790	f_s_w4_t3b0	0	0	0
+N	mgc_e7790	f_s_w4_t3b0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w4_t3b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w4_t3b0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w4_t3b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w4_t3b0	idle+bigfifo+frozen	1	422230	410944	412132	1	549862	36649	8154408	000000AA	91901	1	0	548009	548009	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t3b0	idle+bigfifo+frozen	1	36649	35713	569	200
+J	mgc_e7790	f_s_w4_t3b0	1	0	0
+# start mgc_e7790 f_s_w4_t0b1 +bigfifo+frozen
+T	mgc_e7790	f_s_w4_t0b1	idle+bigfifo+frozen	0	422224	440880	441857	1	589496	36648	8154408	000000AA	92134	1	0	587920	587920	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t0b1	idle+bigfifo+frozen	0	36648	38311	569	200
+J	mgc_e7790	f_s_w4_t0b1	0	0	0
+N	mgc_e7790	f_s_w4_t0b1	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w4_t0b1	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w4_t0b1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w4_t0b1	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w4_t0b1	idle+bigfifo+frozen	1	422239	440855	441788	1	589404	36651	8154408	000000AA	91853	1	0	587893	587893	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t0b1	idle+bigfifo+frozen	1	36651	38314	569	200
+J	mgc_e7790	f_s_w4_t0b1	1	0	0
+# start mgc_e7790 f_s_w4_t0b2 +bigfifo+frozen
+T	mgc_e7790	f_s_w4_t0b2	idle+bigfifo+frozen	0	422224	440881	441858	1	589496	36648	8154408	000000AA	92135	1	0	587919	587919	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t0b2	idle+bigfifo+frozen	0	36648	38311	569	200
+J	mgc_e7790	f_s_w4_t0b2	0	0	0
+N	mgc_e7790	f_s_w4_t0b2	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w4_t0b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w4_t0b2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w4_t0b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w4_t0b2	idle+bigfifo+frozen	1	422238	440854	441788	1	589403	36651	8154408	000000AA	91592	1	0	587893	587893	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t0b2	idle+bigfifo+frozen	1	36651	38314	569	200
+J	mgc_e7790	f_s_w4_t0b2	1	0	0
+# start mgc_e7790 f_s_w4_t0b3 +bigfifo+frozen
+T	mgc_e7790	f_s_w4_t0b3	idle+bigfifo+frozen	0	422224	440110	441265	1	588706	36648	8154408	000000AA	92130	1	0	586896	586896	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t0b3	idle+bigfifo+frozen	0	36648	38244	569	200
+J	mgc_e7790	f_s_w4_t0b3	0	0	0
+N	mgc_e7790	f_s_w4_t0b3	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w4_t0b3	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w4_t0b3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w4_t0b3	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w4_t0b3	idle+bigfifo+frozen	1	422239	440096	441208	1	588630	36651	8154408	000000AA	91591	1	0	586870	586870	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t0b3	idle+bigfifo+frozen	1	36651	38248	569	200
+J	mgc_e7790	f_s_w4_t0b3	1	0	0
+# start mgc_e7790 f_s_w4_t2b2 +bigfifo+frozen
+T	mgc_e7790	f_s_w4_t2b2	idle+bigfifo+frozen	0	422255	434809	436041	1	581740	36647	8154408	000000AA	92134	1	0	579829	579829	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t2b2	idle+bigfifo+frozen	0	36647	37783	569	200
+J	mgc_e7790	f_s_w4_t2b2	0	0	0
+N	mgc_e7790	f_s_w4_t2b2	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	f_s_w4_t2b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_s_w4_t2b2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	f_s_w4_t2b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_s_w4_t2b2	idle+bigfifo+frozen	1	422230	434795	435983	1	581663	36649	8154408	000000AA	91594	1	0	579803	579803	91938	0000	000000	0	0	0
+L	mgc_e7790	f_s_w4_t2b2	idle+bigfifo+frozen	1	36649	37787	569	200
+J	mgc_e7790	f_s_w4_t2b2	1	0	0
+# start mgc_e7790 f_x_w4_t0b0 +bigfifo+frozen
+T	mgc_e7790	f_x_w4_t0b0	idle+bigfifo+frozen	0	422224	292921	293668	1	391910	36648	8154408	000000AA	92149	1	0	390642	390642	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t0b0	idle+bigfifo+frozen	0	36648	25445	551	200
+J	mgc_e7790	f_x_w4_t0b0	0	0	0
+N	mgc_e7790	f_x_w4_t0b0	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w4_t0b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w4_t0b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w4_t0b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w4_t0b0	idle+bigfifo+frozen	1	422239	292895	293574	1	391785	36651	8154408	000000AA	91594	1	0	390615	390615	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t0b0	idle+bigfifo+frozen	1	36651	25448	551	200
+J	mgc_e7790	f_x_w4_t0b0	1	0	0
+# start mgc_e7790 f_x_w4_t1b0 +bigfifo+frozen
+T	mgc_e7790	f_x_w4_t1b0	idle+bigfifo+frozen	0	422224	290368	291319	1	388779	36648	8154408	000000AA	92129	1	0	387247	387247	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t1b0	idle+bigfifo+frozen	0	36648	25223	551	200
+J	mgc_e7790	f_x_w4_t1b0	0	0	0
+N	mgc_e7790	f_x_w4_t1b0	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w4_t1b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w4_t1b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w4_t1b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w4_t1b0	idle+bigfifo+frozen	1	422239	290354	291236	1	388668	36651	8154408	000000AA	91750	1	0	387220	387220	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t1b0	idle+bigfifo+frozen	1	36651	25227	551	200
+J	mgc_e7790	f_x_w4_t1b0	1	0	0
+# start mgc_e7790 f_x_w4_t2b0 +bigfifo+frozen
+T	mgc_e7790	f_x_w4_t2b0	idle+bigfifo+frozen	0	422224	290369	291321	1	388779	36648	8154408	000000AA	92373	1	0	387247	387247	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t2b0	idle+bigfifo+frozen	0	36648	25223	551	200
+J	mgc_e7790	f_x_w4_t2b0	0	0	0
+N	mgc_e7790	f_x_w4_t2b0	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w4_t2b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w4_t2b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w4_t2b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w4_t2b0	idle+bigfifo+frozen	1	422239	290354	291237	1	388668	36651	8154408	000000AA	92010	1	0	387221	387221	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t2b0	idle+bigfifo+frozen	1	36651	25227	551	200
+J	mgc_e7790	f_x_w4_t2b0	1	0	0
+# start mgc_e7790 f_x_w4_t3b0 +bigfifo+frozen
+T	mgc_e7790	f_x_w4_t3b0	idle+bigfifo+frozen	0	422255	291783	292530	1	390393	36647	8154408	000000AA	92471	1	0	389121	389121	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t3b0	idle+bigfifo+frozen	0	36647	25346	551	200
+J	mgc_e7790	f_x_w4_t3b0	0	0	0
+N	mgc_e7790	f_x_w4_t3b0	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w4_t3b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w4_t3b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w4_t3b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w4_t3b0	idle+bigfifo+frozen	1	422230	291757	292410	1	390233	36649	8154408	000000AA	91948	1	0	389095	389095	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t3b0	idle+bigfifo+frozen	1	36649	25349	551	200
+J	mgc_e7790	f_x_w4_t3b0	1	0	0
+# start mgc_e7790 f_x_w4_t0b1 +bigfifo+frozen
+T	mgc_e7790	f_x_w4_t0b1	idle+bigfifo+frozen	0	422224	303571	304675	1	406586	36648	8154408	000000AA	92452	1	0	404835	404835	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t0b1	idle+bigfifo+frozen	0	36648	26371	551	200
+J	mgc_e7790	f_x_w4_t0b1	0	0	0
+N	mgc_e7790	f_x_w4_t0b1	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w4_t0b1	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w4_t0b1	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w4_t0b1	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w4_t0b1	idle+bigfifo+frozen	1	422239	303545	304606	1	406494	36651	8154408	000000AA	91845	1	0	404809	404809	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t0b1	idle+bigfifo+frozen	1	36651	26374	551	200
+J	mgc_e7790	f_x_w4_t0b1	1	0	0
+# start mgc_e7790 f_x_w4_t0b2 +bigfifo+frozen
+T	mgc_e7790	f_x_w4_t0b2	idle+bigfifo+frozen	0	422224	303571	304675	1	406585	36648	8154408	000000AA	92408	1	0	404835	404835	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t0b2	idle+bigfifo+frozen	0	36648	26371	551	200
+J	mgc_e7790	f_x_w4_t0b2	0	0	0
+N	mgc_e7790	f_x_w4_t0b2	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w4_t0b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w4_t0b2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w4_t0b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w4_t0b2	idle+bigfifo+frozen	1	422239	303545	304606	1	406494	36651	8154408	000000AA	91926	1	0	404809	404809	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t0b2	idle+bigfifo+frozen	1	36651	26374	551	200
+J	mgc_e7790	f_x_w4_t0b2	1	0	0
+# start mgc_e7790 f_x_w4_t0b3 +bigfifo+frozen
+T	mgc_e7790	f_x_w4_t0b3	idle+bigfifo+frozen	0	422224	302156	302929	1	404258	36648	8154408	000000AA	92130	1	0	402961	402961	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t0b3	idle+bigfifo+frozen	0	36648	26248	551	200
+J	mgc_e7790	f_x_w4_t0b3	0	0	0
+N	mgc_e7790	f_x_w4_t0b3	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w4_t0b3	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w4_t0b3	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w4_t0b3	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w4_t0b3	idle+bigfifo+frozen	1	422238	302142	302871	1	404181	36651	8154408	000000AA	91664	1	0	402935	402935	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t0b3	idle+bigfifo+frozen	1	36651	26252	551	200
+J	mgc_e7790	f_x_w4_t0b3	1	0	0
+# start mgc_e7790 f_x_w4_t2b2 +bigfifo+frozen
+T	mgc_e7790	f_x_w4_t2b2	idle+bigfifo+frozen	0	422255	301018	301765	1	402706	36647	8154408	000000AA	92134	1	0	401440	401440	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t2b2	idle+bigfifo+frozen	0	36647	26149	551	200
+J	mgc_e7790	f_x_w4_t2b2	0	0	0
+N	mgc_e7790	f_x_w4_t2b2	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w4_t2b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w4_t2b2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w4_t2b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w4_t2b2	idle+bigfifo+frozen	1	422230	301003	301707	1	402628	36649	8154408	000000AA	91594	1	0	401414	401414	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w4_t2b2	idle+bigfifo+frozen	1	36649	26153	551	200
+J	mgc_e7790	f_x_w4_t2b2	1	0	0
+# start mgc_e7790 f_c_w4_t0b0 +bigfifo+frozen
+T	mgc_e7790	f_c_w4_t0b0	idle+bigfifo+frozen	0	422224	312322	313400	1	418220	36648	8154408	000000AA	92149	1	0	416516	416516	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t0b0	idle+bigfifo+frozen	0	36648	27132	961	200
+J	mgc_e7790	f_c_w4_t0b0	0	0	0
+N	mgc_e7790	f_c_w4_t0b0	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	f_c_w4_t0b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_c_w4_t0b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_c_w4_t0b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_c_w4_t0b0	idle+bigfifo+frozen	1	422239	312308	313318	1	418110	36651	8154408	000000AA	91594	1	0	416490	416490	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t0b0	idle+bigfifo+frozen	1	36651	27136	961	200
+J	mgc_e7790	f_c_w4_t0b0	1	0	0
+# start mgc_e7790 f_c_w4_t1b0 +bigfifo+frozen
+T	mgc_e7790	f_c_w4_t1b0	idle+bigfifo+frozen	0	422224	308424	309324	1	412784	36648	8154408	000000AA	92129	1	0	411315	411315	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t1b0	idle+bigfifo+frozen	0	36648	26793	961	200
+J	mgc_e7790	f_c_w4_t1b0	0	0	0
+N	mgc_e7790	f_c_w4_t1b0	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	f_c_w4_t1b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_c_w4_t1b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_c_w4_t1b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_c_w4_t1b0	idle+bigfifo+frozen	1	422239	308410	309267	1	412708	36651	8154408	000000AA	91593	1	0	411289	411289	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t1b0	idle+bigfifo+frozen	1	36651	26797	961	200
+J	mgc_e7790	f_c_w4_t1b0	1	0	0
+# start mgc_e7790 f_c_w4_t2b0 +bigfifo+frozen
+T	mgc_e7790	f_c_w4_t2b0	idle+bigfifo+frozen	0	422224	308423	309324	1	412784	36648	8154408	000000AA	92134	1	0	411315	411315	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t2b0	idle+bigfifo+frozen	0	36648	26793	961	200
+J	mgc_e7790	f_c_w4_t2b0	0	0	0
+N	mgc_e7790	f_c_w4_t2b0	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	f_c_w4_t2b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_c_w4_t2b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_c_w4_t2b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_c_w4_t2b0	idle+bigfifo+frozen	1	422239	308409	309266	1	412708	36651	8154408	000000AA	91607	1	0	411289	411289	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t2b0	idle+bigfifo+frozen	1	36651	26797	961	200
+J	mgc_e7790	f_c_w4_t2b0	1	0	0
+# start mgc_e7790 f_c_w4_t3b0 +bigfifo+frozen
+T	mgc_e7790	f_c_w4_t3b0	idle+bigfifo+frozen	0	422255	308826	309905	1	413559	36647	8154408	000000AA	92236	1	0	411852	411852	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t3b0	idle+bigfifo+frozen	0	36647	26828	961	200
+J	mgc_e7790	f_c_w4_t3b0	0	0	0
+N	mgc_e7790	f_c_w4_t3b0	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	f_c_w4_t3b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_c_w4_t3b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_c_w4_t3b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_c_w4_t3b0	idle+bigfifo+frozen	1	422230	308811	309847	1	413482	36649	8154408	000000AA	91884	1	0	411826	411826	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t3b0	idle+bigfifo+frozen	1	36649	26832	961	200
+J	mgc_e7790	f_c_w4_t3b0	1	0	0
+# start mgc_e7790 f_c_w4_t0b1 +bigfifo+frozen
+T	mgc_e7790	f_c_w4_t0b1	idle+bigfifo+frozen	0	422224	322603	323325	1	431452	36648	8154408	000000AA	92441	1	0	430221	430221	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t0b1	idle+bigfifo+frozen	0	36648	28026	961	200
+J	mgc_e7790	f_c_w4_t0b1	0	0	0
+N	mgc_e7790	f_c_w4_t0b1	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	f_c_w4_t0b1	796000	7E6001	7C6D28
+M	mgc_e7790	f_c_w4_t0b1	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_c_w4_t0b1	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_c_w4_t0b1	idle+bigfifo+frozen	1	422239	322589	323216	1	431307	36651	8154408	000000AA	91941	1	0	430195	430195	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t0b1	idle+bigfifo+frozen	1	36651	28030	961	200
+J	mgc_e7790	f_c_w4_t0b1	1	0	0
+# start mgc_e7790 f_c_w4_t0b2 +bigfifo+frozen
+T	mgc_e7790	f_c_w4_t0b2	idle+bigfifo+frozen	0	422224	322603	323325	1	431452	36648	8154408	000000AA	92432	1	0	430221	430221	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t0b2	idle+bigfifo+frozen	0	36648	28026	961	200
+J	mgc_e7790	f_c_w4_t0b2	0	0	0
+N	mgc_e7790	f_c_w4_t0b2	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	f_c_w4_t0b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_c_w4_t0b2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_c_w4_t0b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_c_w4_t0b2	idle+bigfifo+frozen	1	422239	322588	323216	1	431308	36651	8154408	000000AA	91908	1	0	430195	430195	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t0b2	idle+bigfifo+frozen	1	36651	28030	961	200
+J	mgc_e7790	f_c_w4_t0b2	1	0	0
+# start mgc_e7790 f_c_w4_t0b3 +bigfifo+frozen
+T	mgc_e7790	f_c_w4_t0b3	idle+bigfifo+frozen	0	422224	322200	323280	1	431392	36648	8154408	000000AA	92320	1	0	429684	429684	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t0b3	idle+bigfifo+frozen	0	36648	27991	961	200
+J	mgc_e7790	f_c_w4_t0b3	0	0	0
+N	mgc_e7790	f_c_w4_t0b3	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	f_c_w4_t0b3	796000	7E6001	7C6D28
+M	mgc_e7790	f_c_w4_t0b3	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_c_w4_t0b3	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_c_w4_t0b3	idle+bigfifo+frozen	1	422239	322187	323197	1	431281	36651	8154408	000000AA	91946	1	0	429658	429658	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t0b3	idle+bigfifo+frozen	1	36651	27995	961	200
+J	mgc_e7790	f_c_w4_t0b3	1	0	0
+# start mgc_e7790 f_c_w4_t2b2 +bigfifo+frozen
+T	mgc_e7790	f_c_w4_t2b2	idle+bigfifo+frozen	0	422256	318704	319809	1	426764	36647	8154408	000000AA	92134	1	0	425020	425020	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t2b2	idle+bigfifo+frozen	0	36647	27687	961	200
+J	mgc_e7790	f_c_w4_t2b2	0	0	0
+N	mgc_e7790	f_c_w4_t2b2	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	f_c_w4_t2b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_c_w4_t2b2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_c_w4_t2b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_c_w4_t2b2	idle+bigfifo+frozen	1	422230	318679	319714	1	426638	36649	8154408	000000AA	91929	1	0	424994	424994	91946	0000	000000	0	0	0
+L	mgc_e7790	f_c_w4_t2b2	idle+bigfifo+frozen	1	36649	27690	961	200
+J	mgc_e7790	f_c_w4_t2b2	1	0	0
+# start mgc_e7790 f_x_w1_t0b0 +bigfifo+frozen
+T	mgc_e7790	f_x_w1_t0b0	idle+bigfifo+frozen	0	422224	279421	280270	1	374046	36648	8154408	000000AA	92149	1	0	372635	372635	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w1_t0b0	idle+bigfifo+frozen	0	36648	24271	551	200
+J	mgc_e7790	f_x_w1_t0b0	0	0	0
+N	mgc_e7790	f_x_w1_t0b0	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	f_x_w1_t0b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_x_w1_t0b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_x_w1_t0b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_x_w1_t0b0	idle+bigfifo+frozen	1	422239	279395	280201	1	373954	36651	8154408	000000AA	91594	1	0	372609	372609	91946	0000	000000	0	0	0
+L	mgc_e7790	f_x_w1_t0b0	idle+bigfifo+frozen	1	36651	24274	551	200
+J	mgc_e7790	f_x_w1_t0b0	1	0	0
+# start mgc_e7790 f_y_w4_t0b0 +bigfifo+frozen
+T	mgc_e7790	f_y_w4_t0b0	idle+bigfifo+frozen	0	422224	286436	287234	1	383331	36648	8154408	000000AA	92128	1	0	381990	381990	91946	0000	000000	0	0	0
+L	mgc_e7790	f_y_w4_t0b0	idle+bigfifo+frozen	0	36648	24881	993	200
+J	mgc_e7790	f_y_w4_t0b0	0	0	0
+N	mgc_e7790	f_y_w4_t0b0	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	f_y_w4_t0b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_y_w4_t0b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_y_w4_t0b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_y_w4_t0b0	idle+bigfifo+frozen	1	422238	286410	287165	1	383238	36651	8154408	000000AA	91594	1	0	381963	381963	91946	0000	000000	0	0	0
+L	mgc_e7790	f_y_w4_t0b0	idle+bigfifo+frozen	1	36651	24884	993	200
+J	mgc_e7790	f_y_w4_t0b0	1	0	0
+# start mgc_e7790 f_y_w4_t2b0 +bigfifo+frozen
+T	mgc_e7790	f_y_w4_t2b0	idle+bigfifo+frozen	0	422224	284734	285507	1	381028	36648	8154408	000000AA	92134	1	0	379733	379733	91946	0000	000000	0	0	0
+L	mgc_e7790	f_y_w4_t2b0	idle+bigfifo+frozen	0	36648	24733	993	200
+J	mgc_e7790	f_y_w4_t2b0	0	0	0
+N	mgc_e7790	f_y_w4_t2b0	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	f_y_w4_t2b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_y_w4_t2b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_y_w4_t2b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_y_w4_t2b0	idle+bigfifo+frozen	1	422239	284719	285423	1	380917	36651	8154408	000000AA	91607	1	0	379707	379707	91946	0000	000000	0	0	0
+L	mgc_e7790	f_y_w4_t2b0	idle+bigfifo+frozen	1	36651	24737	993	200
+J	mgc_e7790	f_y_w4_t2b0	1	0	0
+# start mgc_e7790 f_y_w4_t0b2 +bigfifo+frozen
+T	mgc_e7790	f_y_w4_t0b2	idle+bigfifo+frozen	0	422255	293324	294224	1	392651	36647	8154408	000000AA	92135	1	0	391177	391177	91938	0000	000000	0	0	0
+L	mgc_e7790	f_y_w4_t0b2	idle+bigfifo+frozen	0	36647	25480	993	200
+J	mgc_e7790	f_y_w4_t0b2	0	0	0
+N	mgc_e7790	f_y_w4_t0b2	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	f_y_w4_t0b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_y_w4_t0b2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_y_w4_t0b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_y_w4_t0b2	idle+bigfifo+frozen	1	422230	293299	294156	1	392559	36649	8154408	000000AA	91591	1	0	391150	391150	91938	0000	000000	0	0	0
+L	mgc_e7790	f_y_w4_t0b2	idle+bigfifo+frozen	1	36649	25483	993	200
+J	mgc_e7790	f_y_w4_t0b2	1	0	0
+# start mgc_e7790 f_b_w4_t0b0 +bigfifo+frozen
+T	mgc_e7790	f_b_w4_t0b0	idle+bigfifo+frozen	0	422224	321551	322732	1	430661	36648	8154408	000000AA	92134	1	0	428824	428824	91902	0000	000000	0	0	0
+L	mgc_e7790	f_b_w4_t0b0	idle+bigfifo+frozen	0	36648	27931	966	200
+J	mgc_e7790	f_b_w4_t0b0	0	0	0
+N	mgc_e7790	f_b_w4_t0b0	18436	5478	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	f_b_w4_t0b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_b_w4_t0b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_b_w4_t0b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_b_w4_t0b0	idle+bigfifo+frozen	1	422239	321535	322647	1	430548	36651	8154408	000000AA	91710	1	0	428798	428798	91903	0000	000000	0	0	0
+L	mgc_e7790	f_b_w4_t0b0	idle+bigfifo+frozen	1	36651	27936	966	200
+J	mgc_e7790	f_b_w4_t0b0	1	0	0
+# start mgc_e7790 f_b_w4_t2b0 +bigfifo+frozen
+T	mgc_e7790	f_b_w4_t2b0	idle+bigfifo+frozen	0	422257	318496	319366	1	426173	36644	8154408	000000AA	92409	1	0	424747	424747	91908	0000	000000	0	0	0
+L	mgc_e7790	f_b_w4_t2b0	idle+bigfifo+frozen	0	36644	27654	966	200
+J	mgc_e7790	f_b_w4_t2b0	0	0	0
+N	mgc_e7790	f_b_w4_t2b0	18436	5478	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	f_b_w4_t2b0	796000	7E6001	7C6D28
+M	mgc_e7790	f_b_w4_t2b0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_b_w4_t2b0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_b_w4_t2b0	idle+bigfifo+frozen	1	422272	318480	319248	1	426016	36647	8154408	000000AA	92004	1	0	424721	424721	91908	0000	000000	0	0	0
+L	mgc_e7790	f_b_w4_t2b0	idle+bigfifo+frozen	1	36647	27659	966	200
+J	mgc_e7790	f_b_w4_t2b0	1	0	0
+# start mgc_e7790 f_b_w4_t0b2 +bigfifo+frozen
+T	mgc_e7790	f_b_w4_t0b2	idle+bigfifo+frozen	0	422278	333210	334404	1	446266	36645	8154408	000000AA	92450	1	0	444363	444363	91900	0000	000000	0	0	0
+L	mgc_e7790	f_b_w4_t0b2	idle+bigfifo+frozen	0	36645	28937	966	200
+J	mgc_e7790	f_b_w4_t0b2	0	0	0
+N	mgc_e7790	f_b_w4_t0b2	18436	5478	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	f_b_w4_t0b2	796000	7E6001	7C6D28
+M	mgc_e7790	f_b_w4_t0b2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	f_b_w4_t0b2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	f_b_w4_t0b2	idle+bigfifo+frozen	1	422253	333191	334338	1	446178	36647	8154408	000000AA	91945	1	0	444337	444337	91900	0000	000000	0	0	0
+L	mgc_e7790	f_b_w4_t0b2	idle+bigfifo+frozen	1	36647	28940	966	200
+J	mgc_e7790	f_b_w4_t0b2	1	0	0
+# start mgc_e7790 u_s_h08_w4_p0 +bigfifo+frozen
+T	mgc_e7790	u_s_h08_w4_p0	idle+bigfifo+frozen	0	422316	383129	384413	1	512901	36640	8154408	000000AA	92451	1	0	510922	510922	91919	0000	000000	0	0	0
+L	mgc_e7790	u_s_h08_w4_p0	idle+bigfifo+frozen	0	36640	33279	569	200
+J	mgc_e7790	u_s_h08_w4_p0	0	0	0
+N	mgc_e7790	u_s_h08_w4_p0	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	u_s_h08_w4_p0	796000	7E6001	7C6D28
+M	mgc_e7790	u_s_h08_w4_p0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	u_s_h08_w4_p0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_s_h08_w4_p0	idle+bigfifo+frozen	1	422300	383109	384315	1	512772	36642	8154408	000000AA	91797	1	0	510896	510896	91919	0000	000000	0	0	0
+L	mgc_e7790	u_s_h08_w4_p0	idle+bigfifo+frozen	1	36642	33282	569	200
+J	mgc_e7790	u_s_h08_w4_p0	1	0	0
+# start mgc_e7790 u_s_h08_w4_p2 +bigfifo+frozen
+T	mgc_e7790	u_s_h08_w4_p2	idle+bigfifo+frozen	0	422224	334551	335477	1	447656	36648	8154408	000000AA	92481	1	0	446147	446147	91938	0000	000000	0	0	0
+L	mgc_e7790	u_s_h08_w4_p2	idle+bigfifo+frozen	0	36648	29065	569	200
+J	mgc_e7790	u_s_h08_w4_p2	0	0	0
+N	mgc_e7790	u_s_h08_w4_p2	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	u_s_h08_w4_p2	796000	7E6001	7C6D28
+M	mgc_e7790	u_s_h08_w4_p2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	u_s_h08_w4_p2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_s_h08_w4_p2	idle+bigfifo+frozen	1	422239	334526	335409	1	447564	36651	8154408	000000AA	91904	1	0	446121	446121	91938	0000	000000	0	0	0
+L	mgc_e7790	u_s_h08_w4_p2	idle+bigfifo+frozen	1	36651	29068	569	200
+J	mgc_e7790	u_s_h08_w4_p2	1	0	0
+# start mgc_e7790 u_x_h08_w4_p0 +bigfifo+frozen
+T	mgc_e7790	u_x_h08_w4_p0	idle+bigfifo+frozen	0	422224	279409	280284	1	374064	36648	8154408	000000AA	92129	1	0	372635	372635	91946	0000	000000	0	0	0
+L	mgc_e7790	u_x_h08_w4_p0	idle+bigfifo+frozen	0	36648	24270	551	200
+J	mgc_e7790	u_x_h08_w4_p0	0	0	0
+N	mgc_e7790	u_x_h08_w4_p0	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	u_x_h08_w4_p0	796000	7E6001	7C6D28
+M	mgc_e7790	u_x_h08_w4_p0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_x_h08_w4_p0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_x_h08_w4_p0	idle+bigfifo+frozen	1	422239	279395	280201	1	373953	36651	8154408	000000AA	91693	1	0	372609	372609	91946	0000	000000	0	0	0
+L	mgc_e7790	u_x_h08_w4_p0	idle+bigfifo+frozen	1	36651	24274	551	200
+J	mgc_e7790	u_x_h08_w4_p0	1	0	0
+# start mgc_e7790 u_x_h08_w4_p2 +bigfifo+frozen
+T	mgc_e7790	u_x_h08_w4_p2	idle+bigfifo+frozen	0	422232	277683	278583	1	371866	36648	8154408	000000AA	92134	1	0	370332	370332	91937	0000	000000	0	0	0
+L	mgc_e7790	u_x_h08_w4_p2	idle+bigfifo+frozen	0	36648	24118	551	200
+J	mgc_e7790	u_x_h08_w4_p2	0	0	0
+N	mgc_e7790	u_x_h08_w4_p2	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	u_x_h08_w4_p2	796000	7E6001	7C6D28
+M	mgc_e7790	u_x_h08_w4_p2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_x_h08_w4_p2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_x_h08_w4_p2	idle+bigfifo+frozen	1	422245	277669	278500	1	371755	36650	8154408	000000AA	91607	1	0	370305	370305	91936	0000	000000	0	0	0
+L	mgc_e7790	u_x_h08_w4_p2	idle+bigfifo+frozen	1	36650	24122	551	200
+J	mgc_e7790	u_x_h08_w4_p2	1	0	0
+# start mgc_e7790 u_c_h08_w4_p0 +bigfifo+frozen
+T	mgc_e7790	u_c_h08_w4_p0	idle+bigfifo+frozen	0	422271	298944	300125	1	400606	36646	8154408	000000AA	92135	1	0	398678	398678	91927	0000	000000	0	0	0
+L	mgc_e7790	u_c_h08_w4_p0	idle+bigfifo+frozen	0	36646	25967	961	200
+J	mgc_e7790	u_c_h08_w4_p0	0	0	0
+N	mgc_e7790	u_c_h08_w4_p0	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	u_c_h08_w4_p0	796000	7E6001	7C6D28
+M	mgc_e7790	u_c_h08_w4_p0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_c_h08_w4_p0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_c_h08_w4_p0	idle+bigfifo+frozen	1	422254	298930	300068	1	400530	36648	8154408	000000AA	91591	1	0	398651	398651	91927	0000	000000	0	0	0
+L	mgc_e7790	u_c_h08_w4_p0	idle+bigfifo+frozen	1	36648	25971	961	200
+J	mgc_e7790	u_c_h08_w4_p0	1	0	0
+# start mgc_e7790 u_c_h08_w4_p2 +bigfifo+frozen
+T	mgc_e7790	u_c_h08_w4_p2	idle+bigfifo+frozen	0	422224	267751	268770	1	358798	36648	8154408	000000AA	92134	1	0	357076	357076	91909	0000	000000	0	0	0
+L	mgc_e7790	u_c_h08_w4_p2	idle+bigfifo+frozen	0	36648	23254	961	200
+J	mgc_e7790	u_c_h08_w4_p2	0	0	0
+N	mgc_e7790	u_c_h08_w4_p2	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	u_c_h08_w4_p2	796000	7E6001	7C6D28
+M	mgc_e7790	u_c_h08_w4_p2	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	u_c_h08_w4_p2	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	u_c_h08_w4_p2	idle+bigfifo+frozen	1	422238	267726	268701	1	358707	36651	8154408	000000AA	91593	1	0	357050	357050	91910	0000	000000	0	0	0
+L	mgc_e7790	u_c_h08_w4_p2	idle+bigfifo+frozen	1	36651	23257	961	200
+J	mgc_e7790	u_c_h08_w4_p2	1	0	0
+# start mgc_e7790 r_x +bigfifo+frozen
+T	mgc_e7790	r_x	idle+bigfifo+frozen	0	422232	483787	484885	1	646910	36648	8154408	000000AA	92136	1	0	645131	645131	91908	0000	000000	0	0	0
+L	mgc_e7790	r_x	idle+bigfifo+frozen	0	36648	42042	569	200
+J	mgc_e7790	r_x	0	0	0
+N	mgc_e7790	r_x	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	r_x	796000	7E6001	7C6D28
+M	mgc_e7790	r_x	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	r_x	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	r_x	idle+bigfifo+frozen	1	422246	483762	484816	1	646818	36650	8154408	000000AA	91593	1	0	645105	645105	91908	0000	000000	0	0	0
+L	mgc_e7790	r_x	idle+bigfifo+frozen	1	36650	42045	569	200
+J	mgc_e7790	r_x	1	0	0
+# start mgc_e7790 r_x0 +bigfifo+frozen
+T	mgc_e7790	r_x0	idle+bigfifo+frozen	0	422258	463730	464548	1	619822	36648	8154408	000000AA	92190	1	0	618384	618384	91927	0000	000000	0	0	0
+L	mgc_e7790	r_x0	idle+bigfifo+frozen	0	36648	40298	1139	200
+J	mgc_e7790	r_x0	0	0	0
+N	mgc_e7790	r_x0	20108	3806	0	1	147	307	627	0	1	23554	28	5	293	146	147
+F	mgc_e7790	r_x0	796000	7E6001	7C6D28
+M	mgc_e7790	r_x0	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	r_x0	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	r_x0	idle+bigfifo+frozen	1	422273	463706	464480	1	619731	36651	8154408	000000AA	91876	1	0	618358	618358	91927	0000	000000	0	0	0
+L	mgc_e7790	r_x0	idle+bigfifo+frozen	1	36651	40301	1139	200
+J	mgc_e7790	r_x0	1	0	0
+# start mgc_e7790 r_y +bigfifo+frozen
+T	mgc_e7790	r_y	idle+bigfifo+frozen	0	422725	655563	656310	1	875431	36687	8154408	000000AA	92384	1	0	874049	874049	91946	0000	000000	0	0	0
+L	mgc_e7790	r_y	idle+bigfifo+frozen	0	36687	56979	993	200
+J	mgc_e7790	r_y	0	0	0
+N	mgc_e7790	r_y	20108	3806	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	r_y	796000	7E6001	7C6D28
+M	mgc_e7790	r_y	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	r_y	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	r_y	idle+bigfifo+frozen	1	422720	655503	656232	1	875327	36690	8154408	000000AA	91895	1	0	874036	874036	91946	0000	000000	0	0	0
+L	mgc_e7790	r_y	idle+bigfifo+frozen	1	36690	56979	993	200
+J	mgc_e7790	r_y	1	0	0
+# start mgc_e7790 r_b +bigfifo+frozen
+T	mgc_e7790	r_b	idle+bigfifo+frozen	0	422726	325262	326111	1	435166	36690	8154408	000000AA	92430	1	0	433970	433970	91946	0000	000000	0	0	0
+L	mgc_e7790	r_b	idle+bigfifo+frozen	0	36690	28255	966	200
+J	mgc_e7790	r_b	0	0	0
+N	mgc_e7790	r_b	20108	3806	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	r_b	796000	7E6001	7C6D28
+M	mgc_e7790	r_b	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	r_b	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	r_b	idle+bigfifo+frozen	1	422722	325203	326060	1	435098	36693	8154408	000000AA	91912	1	0	433957	433957	91946	0000	000000	0	0	0
+L	mgc_e7790	r_b	idle+bigfifo+frozen	1	36693	28255	966	200
+J	mgc_e7790	r_b	1	0	0
+# start mgc_e7790 r_c +bigfifo+frozen
+T	mgc_e7790	r_c	idle+bigfifo+frozen	0	422726	332460	333641	1	445206	36690	8154408	000000AA	92351	1	0	443250	443250	91946	0000	000000	0	0	0
+L	mgc_e7790	r_c	idle+bigfifo+frozen	0	36690	28881	961	200
+J	mgc_e7790	r_c	0	0	0
+N	mgc_e7790	r_c	20108	3806	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	r_c	796000	7E6001	7C6D28
+M	mgc_e7790	r_c	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	r_c	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	r_c	idle+bigfifo+frozen	1	422721	332401	333029	1	444389	36693	8154408	000000AA	91875	1	0	443237	443237	91946	0000	000000	0	0	0
+L	mgc_e7790	r_c	idle+bigfifo+frozen	1	36693	28881	961	200
+J	mgc_e7790	r_c	1	0	0
+# start mgc_e7790 r_s_x +bigfifo+frozen
+T	mgc_e7790	r_s_x	idle+bigfifo+frozen	0	422726	932557	933483	1	1244995	36690	8154408	000000AA	92374	1	0	1243103	1243103	91938	0000	000000	0	0	0
+L	mgc_e7790	r_s_x	idle+bigfifo+frozen	0	36690	81061	569	200
+J	mgc_e7790	r_s_x	0	0	0
+N	mgc_e7790	r_s_x	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	r_s_x	796000	7E6001	7C6D28
+M	mgc_e7790	r_s_x	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	r_s_x	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	r_s_x	idle+bigfifo+frozen	1	422239	932264	932968	1	1244309	36651	8154408	000000AA	91916	1	0	1243096	1243096	91938	0000	000000	0	0	0
+L	mgc_e7790	r_s_x	idle+bigfifo+frozen	1	36651	81041	569	200
+J	mgc_e7790	r_s_x	1	0	0
+# start mgc_e7790 r_s_b +bigfifo+frozen
+T	mgc_e7790	r_s_b	idle+bigfifo+frozen	0	422256	295789	296562	1	395767	36647	8154408	000000AA	92135	1	0	394474	394474	91938	0000	000000	0	0	0
+L	mgc_e7790	r_s_b	idle+bigfifo+frozen	0	36647	25692	966	200
+J	mgc_e7790	r_s_b	0	0	0
+N	mgc_e7790	r_s_b	20108	3806	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	r_s_b	796000	7E6001	7C6D28
+M	mgc_e7790	r_s_b	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	r_s_b	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	r_s_b	idle+bigfifo+frozen	1	422230	295774	296503	1	395689	36649	8154408	000000AA	91708	1	0	394448	394448	91938	0000	000000	0	0	0
+L	mgc_e7790	r_s_b	idle+bigfifo+frozen	1	36649	25696	966	200
+J	mgc_e7790	r_s_b	1	0	0
+# start mgc_e7790 r_s_c +bigfifo+frozen
+T	mgc_e7790	r_s_c	idle+bigfifo+frozen	0	422224	315150	316306	1	422094	36648	8154408	000000AA	92134	1	0	420279	420279	91938	0000	000000	0	0	0
+L	mgc_e7790	r_s_c	idle+bigfifo+frozen	0	36648	27378	961	200
+J	mgc_e7790	r_s_c	0	0	0
+N	mgc_e7790	r_s_c	20108	3806	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	r_s_c	796000	7E6001	7C6D28
+M	mgc_e7790	r_s_c	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	r_s_c	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	r_s_c	idle+bigfifo+frozen	1	422239	315126	316238	1	422002	36651	8154408	000000AA	91594	1	0	420253	420253	91938	0000	000000	0	0	0
+L	mgc_e7790	r_s_c	idle+bigfifo+frozen	1	36651	27381	961	200
+J	mgc_e7790	r_s_c	1	0	0
+# start mgc_e7790 d_s_w1 +bigfifo+frozen
+T	mgc_e7790	d_s_w1	idle+bigfifo+frozen	0	422224	383093	384325	1	512786	36648	8154408	000000AA	92135	1	0	510870	510870	91938	0000	000000	0	0	0
+L	mgc_e7790	d_s_w1	idle+bigfifo+frozen	0	36648	33286	569	200
+J	mgc_e7790	d_s_w1	0	0	0
+N	mgc_e7790	d_s_w1	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	d_s_w1	796000	7E6001	7C6D28
+M	mgc_e7790	d_s_w1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	d_s_w1	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	d_s_w1	idle+bigfifo+frozen	1	422239	383068	384231	1	512659	36651	8154408	000000AA	91592	1	0	510844	510844	91938	0000	000000	0	0	0
+L	mgc_e7790	d_s_w1	idle+bigfifo+frozen	1	36651	33289	569	200
+J	mgc_e7790	d_s_w1	1	0	0
+# start mgc_e7790 d_s_w4 +bigfifo+frozen
+T	mgc_e7790	d_s_w4	idle+bigfifo+frozen	0	422224	416270	417451	1	556954	36648	8154408	000000AA	92130	1	0	555102	555102	91938	0000	000000	0	0	0
+L	mgc_e7790	d_s_w4	idle+bigfifo+frozen	0	36648	36171	569	200
+J	mgc_e7790	d_s_w4	0	0	0
+N	mgc_e7790	d_s_w4	8348	15566	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	d_s_w4	796000	7E6001	7C6D28
+M	mgc_e7790	d_s_w4	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	d_s_w4	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	d_s_w4	idle+bigfifo+frozen	1	422239	416245	417382	1	556862	36651	8154408	000000AA	91591	1	0	555076	555076	91938	0000	000000	0	0	0
+L	mgc_e7790	d_s_w4	idle+bigfifo+frozen	1	36651	36174	569	200
+J	mgc_e7790	d_s_w4	1	0	0
+# start mgc_e7790 d_s_h30_w4 +bigfifo+frozen
+T	mgc_e7790	d_s_h30_w4	idle+bigfifo+frozen	0	422255	940866	941741	1	1256007	36647	8154408	000000AA	92134	1	0	1254564	1254564	91938	0000	000000	0	0	0
+L	mgc_e7790	d_s_h30_w4	idle+bigfifo+frozen	0	36647	81788	569	200
+J	mgc_e7790	d_s_h30_w4	0	0	0
+N	mgc_e7790	d_s_h30_w4	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	d_s_h30_w4	796000	7E6001	7C6D28
+M	mgc_e7790	d_s_h30_w4	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	d_s_h30_w4	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	d_s_h30_w4	idle+bigfifo+frozen	1	422230	940840	941671	1	1255914	36649	8154408	000000AA	91594	1	0	1254537	1254537	91938	0000	000000	0	0	0
+L	mgc_e7790	d_s_h30_w4	idle+bigfifo+frozen	1	36649	81791	569	200
+J	mgc_e7790	d_s_h30_w4	1	0	0
+# start mgc_e7790 d_x_w4 +bigfifo+frozen
+T	mgc_e7790	d_x_w4	idle+bigfifo+frozen	0	422224	292921	293669	1	391911	36648	8154408	000000AA	92149	1	0	390642	390642	91938	0000	000000	0	0	0
+L	mgc_e7790	d_x_w4	idle+bigfifo+frozen	0	36648	25445	551	200
+J	mgc_e7790	d_x_w4	0	0	0
+N	mgc_e7790	d_x_w4	7988	15926	0	1	147	307	627	0	1	11794	28	5	293	146	147
+F	mgc_e7790	d_x_w4	796000	7E6001	7C6D28
+M	mgc_e7790	d_x_w4	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	d_x_w4	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	d_x_w4	idle+bigfifo+frozen	1	422239	292896	293574	1	391785	36651	8154408	000000AA	91730	1	0	390615	390615	91938	0000	000000	0	0	0
+L	mgc_e7790	d_x_w4	idle+bigfifo+frozen	1	36651	25448	551	200
+J	mgc_e7790	d_x_w4	1	0	0
+# start mgc_e7790 d_y_w4 +bigfifo+frozen
+T	mgc_e7790	d_y_w4	idle+bigfifo+frozen	0	422224	286435	287234	1	383331	36648	8154408	000000AA	92339	1	0	381990	381990	91938	0000	000000	0	0	0
+L	mgc_e7790	d_y_w4	idle+bigfifo+frozen	0	36648	24881	993	200
+J	mgc_e7790	d_y_w4	0	0	0
+N	mgc_e7790	d_y_w4	16828	7086	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	d_y_w4	796000	7E6001	7C6D28
+M	mgc_e7790	d_y_w4	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	d_y_w4	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	d_y_w4	idle+bigfifo+frozen	1	422238	286410	287165	1	383239	36651	8154408	000000AA	91968	1	0	381963	381963	91938	0000	000000	0	0	0
+L	mgc_e7790	d_y_w4	idle+bigfifo+frozen	1	36651	24884	993	200
+J	mgc_e7790	d_y_w4	1	0	0
+# start mgc_e7790 d_b_w4 +bigfifo+frozen
+T	mgc_e7790	d_b_w4	idle+bigfifo+frozen	0	422224	321546	322701	1	430620	36648	8154408	000000AA	92433	1	0	428804	428804	91938	0000	000000	0	0	0
+L	mgc_e7790	d_b_w4	idle+bigfifo+frozen	0	36648	27934	966	200
+J	mgc_e7790	d_b_w4	0	0	0
+N	mgc_e7790	d_b_w4	18436	5478	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	d_b_w4	796000	7E6001	7C6D28
+M	mgc_e7790	d_b_w4	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	d_b_w4	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	d_b_w4	idle+bigfifo+frozen	1	422239	321519	322631	1	430527	36651	8154408	000000AA	91933	1	0	428778	428778	91938	0000	000000	0	0	0
+L	mgc_e7790	d_b_w4	idle+bigfifo+frozen	1	36651	27937	966	200
+J	mgc_e7790	d_b_w4	1	0	0
+# start mgc_e7790 d_c_w4 +bigfifo+frozen
+T	mgc_e7790	d_c_w4	idle+bigfifo+frozen	0	422256	312322	313400	1	418220	36647	8154408	000000AA	92422	1	0	416516	416516	91938	0000	000000	0	0	0
+L	mgc_e7790	d_c_w4	idle+bigfifo+frozen	0	36647	27132	961	200
+J	mgc_e7790	d_c_w4	0	0	0
+N	mgc_e7790	d_c_w4	17072	6842	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	d_c_w4	796000	7E6001	7C6D28
+M	mgc_e7790	d_c_w4	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	d_c_w4	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	d_c_w4	idle+bigfifo+frozen	1	422230	312308	313318	1	418110	36649	8154408	000000AA	91721	1	0	416490	416490	91938	0000	000000	0	0	0
+L	mgc_e7790	d_c_w4	idle+bigfifo+frozen	1	36649	27136	961	200
+J	mgc_e7790	d_c_w4	1	0	0
+# start mgc_e7790 dr_x +bigfifo+frozen
+T	mgc_e7790	dr_x	idle+bigfifo+frozen	0	422224	483788	484866	1	646840	36648	8154408	000000AA	92413	1	0	645131	645131	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_x	idle+bigfifo+frozen	0	36648	42042	569	200
+J	mgc_e7790	dr_x	0	0	0
+N	mgc_e7790	dr_x	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	dr_x	796000	7E6001	7C6D28
+M	mgc_e7790	dr_x	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	dr_x	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	dr_x	idle+bigfifo+frozen	1	422239	483773	484808	1	646763	36651	8154408	000000AA	91885	1	0	645105	645105	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_x	idle+bigfifo+frozen	1	36651	42046	569	200
+J	mgc_e7790	dr_x	1	0	0
+# start mgc_e7790 dr_y +bigfifo+frozen
+T	mgc_e7790	dr_y	idle+bigfifo+frozen	0	422224	655481	656331	1	875461	36648	8154408	000000AA	92135	1	0	874062	874062	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_y	idle+bigfifo+frozen	0	36648	56972	993	200
+J	mgc_e7790	dr_y	0	0	0
+N	mgc_e7790	dr_y	20108	3806	0	1	147	307	627	0	1	20634	28	5	293	146	147
+F	mgc_e7790	dr_y	796000	7E6001	7C6D28
+M	mgc_e7790	dr_y	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	dr_y	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	dr_y	idle+bigfifo+frozen	1	422239	655468	656274	1	875384	36651	8154408	000000AA	91836	1	0	874036	874036	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_y	idle+bigfifo+frozen	1	36651	56976	993	200
+J	mgc_e7790	dr_y	1	0	0
+# start mgc_e7790 dr_b +bigfifo+frozen
+T	mgc_e7790	dr_b	idle+bigfifo+frozen	0	422224	325420	326193	1	435277	36648	8154408	000000AA	92130	1	0	433969	433969	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_b	idle+bigfifo+frozen	0	36648	28271	966	200
+J	mgc_e7790	dr_b	0	0	0
+N	mgc_e7790	dr_b	20108	3806	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	dr_b	796000	7E6001	7C6D28
+M	mgc_e7790	dr_b	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	dr_b	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	dr_b	idle+bigfifo+frozen	1	422239	325395	326124	1	435185	36651	8154408	000000AA	91591	1	0	433943	433943	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_b	idle+bigfifo+frozen	1	36651	28274	966	200
+J	mgc_e7790	dr_b	1	0	0
+# start mgc_e7790 dr_c +bigfifo+frozen
+T	mgc_e7790	dr_c	idle+bigfifo+frozen	0	422256	332378	333177	1	444588	36647	8154408	000000AA	92134	1	0	443256	443256	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_c	idle+bigfifo+frozen	0	36647	28876	961	200
+J	mgc_e7790	dr_c	0	0	0
+N	mgc_e7790	dr_c	20108	3806	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	dr_c	796000	7E6001	7C6D28
+M	mgc_e7790	dr_c	0	0	0	0	0	0	20	95	69	7	3	5	50	132	6	0	0	0	25	745	0	0	0	0	0	0	440	2090	1518	154	66	110	1100	2904	132	0	0	0	500	14900
+C	mgc_e7790	dr_c	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	dr_c	idle+bigfifo+frozen	1	422230	332364	333093	1	444476	36649	8154408	000000AA	91594	1	0	443230	443230	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_c	idle+bigfifo+frozen	1	36649	28880	961	200
+J	mgc_e7790	dr_c	1	0	0
+# start mgc_e7790 dr_s_x +bigfifo+frozen
+T	mgc_e7790	dr_s_x	idle+bigfifo+frozen	0	422224	932264	933011	1	1244368	36648	8154408	000000AA	92149	1	0	1243095	1243095	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_s_x	idle+bigfifo+frozen	0	36648	81040	569	200
+J	mgc_e7790	dr_s_x	0	0	0
+N	mgc_e7790	dr_s_x	20108	3806	0	1	147	307	627	0	1	12154	28	5	293	146	147
+F	mgc_e7790	dr_s_x	796000	7E6001	7C6D28
+M	mgc_e7790	dr_s_x	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	dr_s_x	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	dr_s_x	idle+bigfifo+frozen	1	422239	932238	932943	1	1244276	36651	8154408	000000AA	91594	1	0	1243068	1243068	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_s_x	idle+bigfifo+frozen	1	36651	81043	569	200
+J	mgc_e7790	dr_s_x	1	0	0
+# start mgc_e7790 dr_s_b +bigfifo+frozen
+T	mgc_e7790	dr_s_b	idle+bigfifo+frozen	0	422224	295785	296558	1	395763	36648	8154408	000000AA	92128	1	0	394460	394460	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_s_b	idle+bigfifo+frozen	0	36648	25694	966	200
+J	mgc_e7790	dr_s_b	0	0	0
+N	mgc_e7790	dr_s_b	20108	3806	0	1	147	307	627	0	1	19712	28	5	293	146	147
+F	mgc_e7790	dr_s_b	796000	7E6001	7C6D28
+M	mgc_e7790	dr_s_b	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	dr_s_b	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	dr_s_b	idle+bigfifo+frozen	1	422238	295759	296463	1	395636	36651	8154408	000000AA	91594	1	0	394433	394433	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_s_b	idle+bigfifo+frozen	1	36651	25697	966	200
+J	mgc_e7790	dr_s_b	1	0	0
+# start mgc_e7790 dr_s_c +bigfifo+frozen
+T	mgc_e7790	dr_s_c	idle+bigfifo+frozen	0	422224	315151	316306	1	422094	36648	8154408	000000AA	92134	1	0	420280	420280	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_s_c	idle+bigfifo+frozen	0	36648	27378	961	200
+J	mgc_e7790	dr_s_c	0	0	0
+N	mgc_e7790	dr_s_c	20108	3806	0	1	147	307	627	0	1	19602	28	5	293	146	147
+F	mgc_e7790	dr_s_c	796000	7E6001	7C6D28
+M	mgc_e7790	dr_s_c	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	25	145	226	758	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	550	3190	4922	15186
+C	mgc_e7790	dr_s_c	3	25	145	226	758	66	550	3190	4922	15186
+T	mgc_e7790	dr_s_c	idle+bigfifo+frozen	1	422239	315125	316237	1	422002	36651	8154408	000000AA	91607	1	0	420253	420253	91938	0000	000000	0	0	0
+L	mgc_e7790	dr_s_c	idle+bigfifo+frozen	1	36651	27381	961	200
+J	mgc_e7790	dr_s_c	1	0	0
+# VI switch-on attempt 1: probe 93811 (off 91360)
+# VI registers after the switch-on: 00003242 006454C0 00000500 00000002 000000C0 03E52239 0000020D 00000C15 0C150C15 006C02EC 00230203 000E0204 00000400 00000400
+# VI switched on: running (attempts 1)
+# mgc_e7790: OSTask type 1 flags 0 boot 80001E60/208 ucode 00001F30/4096 data 0001F4B0/2048 stack 00065300/1024 output_buff 00796000 size_ptr 007E6001 dl 00134638/920 yield 0011C820/3072; sp_pc 00000000 dpc_current 007C7538 vi_ctrl 00003242 origin 00600A00 width 1280
+# bar_m2810: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/7224 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FE120 vi_ctrl 00003012 origin 001DAA80 width 320

@@ -1,0 +1,150 @@
+From 632ae405227c7834bbaa53d4e386e9d9b0526a40 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Wed, 25 Nov 2026 23:00:34 +0900
+Subject: [PATCH 48/77] n64: a bus delay holds up the RDP command in work
+ (task_timing v51)
+
+When the CPU, an SP DMA or a register read takes the bus from the RDP,
+the delay was added behind everything queued. The total came out
+right, but with DPC_CURRENT now read command by command the place
+matters: F3DEX2 runs 8 KiB ahead of the RDP, so the delays its own
+transfers caused landed 8 KiB of commands later.
+
+task_timing v51 timed the two screen clears at the start of four frames
+of Beetle Adventure Racing (J) on the console, the tick at which the
+second one is done:
+
+                           console        before         now
+  VI off, RDP alone        39290-39360    38860-38900    39240-39340
+  VI off, RSP running      49120-49720    44410-44640    48670-49430
+  VI on,  RDP alone        45700-45820    43816          44796
+  VI on,  RSP running      56750-58370    49390-49730    55880-57790
+
+With the RDP alone the clears were right; beside the running RSP they
+take 10% longer on the console and took no longer in the model. The
+delays are now counted apart (Timing::delayed): the records of the fetch
+pointer hold the commands' own work, and are compared with the completed
+work less the delays so far. The time at which the queue is done does
+not change.
+
+The stands of the pointer after the clears (6000 ticks and more, paired
+with the console's): median -1.5 to -6% before, -0.1 to -1.6% now
+(-0.6 to -4% for the light frame).
+
+Beetle Adventure Racing (J), the in-game log:
+  yield request -> yielded   -26%  -> +11%  (console 7442 ticks, median
+                                      2440 / model 2608, 90th percentile
+                                      23376 / 25968)
+  audio task while graphics
+  is suspended               -4.3% -> -0.2%
+  RSP done -> RDP done       +4.5% -> 0.0% (waiting run),
+                             +3.8% -> -4.0% (normal run)
+Frames: BAR 226 / 319 (console 231 / 325), Donkey Kong 64 (J)
+9 / 373 / 41 (console 9 / 389 / 25), MGC 2011 unchanged.
+
+Left: with the VI on the clears are still 2-3% short (the VI's share of
+a fill).
+---
+ ares/n64/rdp/io.cpp            | 4 ++--
+ ares/n64/rdp/rdp.cpp           | 1 +
+ ares/n64/rdp/rdp.hpp           | 7 +++++++
+ ares/n64/rdp/serialization.cpp | 2 +-
+ ares/n64/rdp/timing.cpp        | 5 +++--
+ 5 files changed, 14 insertions(+), 5 deletions(-)
+
+diff --git a/ares/n64/rdp/io.cpp b/ares/n64/rdp/io.cpp
+index 18c71591..7fb4728c 100644
+--- a/ares/n64/rdp/io.cpp
++++ b/ares/n64/rdp/io.cpp
+@@ -19,7 +19,7 @@ auto RDP::readWord(u32 address, Thread& thread) -> u32 {
+     data.bit(0,23) = command.current;
+     if(timing.enable && timing.pending) {
+       auto& t = timing;
+-      while(t.rangeCount > 1 && t.ranges[t.rangeHead].after <= t.completed) { t.rangeHead = (t.rangeHead + 1) & 4095; t.rangeCount--; }
++      while(t.rangeCount > 1 && t.ranges[t.rangeHead].after + t.delayed <= t.completed) { t.rangeHead = (t.rangeHead + 1) & 4095; t.rangeCount--; }
+       if(t.rangeCount) {
+         //the command in work has been fetched whole
+         data.bit(0,23) = t.ranges[t.rangeHead].end & ~7;
+@@ -48,7 +48,7 @@ auto RDP::readWord(u32 address, Thread& thread) -> u32 {
+     //(the ranges are queued in the order of their work, so the last one that began at a new DPC_START decides.
+     //Looking through all of them at every read made a microcode that polls this register and never reads
+     //DPC_CURRENT, libdragon's, run at a twentieth of the speed)
+-    if(timing.enable && timing.pending && timing.rangeFreshBefore > timing.completed) data.bit(10) = 1;
++    if(timing.enable && timing.pending && timing.rangeFreshBefore + timing.delayed > timing.completed) data.bit(10) = 1;
+     if(&thread == &cpu) cpu.forceSynchronize();
+   }
+ 
+diff --git a/ares/n64/rdp/rdp.cpp b/ares/n64/rdp/rdp.cpp
+index b5338cbd..db15e35c 100644
+--- a/ares/n64/rdp/rdp.cpp
++++ b/ares/n64/rdp/rdp.cpp
+@@ -31,6 +31,7 @@ auto RDP::crash(const char *reason) -> void {
+   timing.syncQueued = 0;
+   timing.rangeCount = 0;
+   timing.rangeCursor = 0;
++  timing.delayed = 0;
+   timing.rangeFresh = 0;
+   timing.rangeFreshBefore = 0;
+   timing.depthSeen = timing.depthLast = 0;
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 350c6655..28ede0fe 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -317,10 +317,17 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //one record up to 256 clocks of work.
+     //(Not in the model: the console's pointer stands 23-32 words further on, the commands already
+     //fetched behind the one in work; rdp_timing v71, task_timing v50.)
++    //A delay by another bus master (timingDelay) holds up the command in work, not the end of the queue:
++    //beside a running RSP the two screen clears at the start of a frame take 10% longer on the console
++    //than with the RDP alone, and they did not in the model, which had the RSP's transfers delay whatever
++    //was queued last, 8 KiB of commands later (task_timing v51). So the records count the commands' own
++    //work ('before' and 'after' leave the delays out) and are compared with the completed work less the
++    //delays so far.
+     struct Range { u32 start, end; u64 before, after; bool fresh; };
+     Range  ranges[4096];
+     u32    rangeHead, rangeCount;
+     u32    rangeCursor;            //the address of the next command of the range in work
++    u64    delayed;                //the delays by other bus masters so far (part of submitted and of completed)
+     bool   rangeFresh;             //the next command begins at a new DPC_START
+     u64    rangeFreshBefore;       //the work submitted before the last range that began at a new DPC_START
+     bool   depthSeen, depthLast;   //a primitive of this frame / of the previous one used the depth buffer (for the SP DMA's placement)
+diff --git a/ares/n64/rdp/serialization.cpp b/ares/n64/rdp/serialization.cpp
+index 04d37aa2..9d5e3ed2 100644
+--- a/ares/n64/rdp/serialization.cpp
++++ b/ares/n64/rdp/serialization.cpp
+@@ -61,7 +61,7 @@ auto RDP::serialize(serializer& s) -> void {
+   s(timing.syncTargets);
+   s(timing.framePixels);
+   s(timing.frameCycles);
+-  if(s.reading()) timing.rangeHead = timing.rangeCount = 0, timing.rangeFresh = 0, timing.rangeFreshBefore = 0;  //the fetch-pointer ranges are not saved: DPC_CURRENT reads as DPC_END until the next DPC_END write
++  if(s.reading()) timing.rangeHead = timing.rangeCount = 0, timing.rangeFresh = 0, timing.rangeFreshBefore = 0, timing.delayed = 0;  //the fetch-pointer ranges are not saved: DPC_CURRENT reads as DPC_END until the next DPC_END write
+ 
+   s(edge.lmajor);
+   s(edge.level);
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 9eac2157..cec1194f 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -180,6 +180,7 @@ auto RDP::timingDelay(f64 cycles) -> void {
+   timing.accumulated -= work;
+   timing.submitted += work;
+   timing.pending += work;
++  timing.delayed += work;
+   for(u32 n : range(timing.syncQueued)) timing.syncTargets[n] += work;
+ }
+ 
+@@ -825,9 +826,9 @@ auto RDP::timingComplete() -> void {
+ auto RDP::timingCommand(const u64* ops, u32 length) -> void {
+   if(!timing.enable) return;
+   auto& t = timing;
+-  u64 before = t.submitted;
++  u64 before = t.submitted - t.delayed;
+   timingWork(ops, length);
+-  u64 after = t.submitted;
++  u64 after = t.submitted - t.delayed;
+ 
+   //the fetch pointer (see Timing::ranges): one record per command, or per run of short commands
+   u32 start = t.rangeCursor;
+-- 
+2.43.0
+

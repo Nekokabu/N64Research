@@ -1,0 +1,98 @@
+From 97ccdcecb1ba6f3165d9fca1e550d2fd7c3a5635 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Mon, 23 Nov 2026 21:51:32 +0900
+Subject: [PATCH 45/77] n64: the write buffer holds two cache lines written
+ back by cache instructions (cpu_timing v25, bar_tasklog v6)
+
+The logger in Beetle Adventure Racing (bar_tasklog v6: thread dispatch, its eret
+and the scheduler's osWritebackDCacheAll logged as well) split the stretch "audio
+task done to graphics task loaded", which the model had 6% long. Ticks of Count,
+console | model, waiting run:
+
+  audio done to dispatch              731 |  763
+  dispatch to eret                    826 |  802
+  eret to osWritebackDCacheAll       2753 | 2777
+  osWritebackDCacheAll               3285 | 3649
+  its return to osSpTaskLoad          226 |  238
+  osSpTaskLoad to go                 1600 | 1615
+
+The game's data cache at that call: all 512 lines valid, about 156 dirty, in runs
+of 1 to 14 between clean lines. cpu_timing v24 had every line in one state. v25
+runs the loop with the game's cache replayed line by line, and with runs of dirty
+lines between clean ones. Cycles a run waits beyond 11 a dirty line, console
+(model before | now):
+
+  runs of 2, 3, 4          0, 0, 0.8        (7, 14, 21 | 0, 0, 0)
+  runs of 6, 8             4.8, 20.6        (36, 50 | 5.3, 20.5)
+  runs of 12, 16, 32       46.9, 81, 193.5  (79, 107, 221 | 48.6, 76.5, 190.7)
+  runs of 4 and 8 in other rows   1.2, 69.8 (63, 147 | 0.5, 70.4)
+  the game's cache, cycles a round beyond the loop   8.36   (9.06 | 8.33)
+
+The write buffer holds two lines. The bus takes them one after the other, 11
+cycles and the write itself for each (10 cycles in the row the CPU used last in
+that megabyte, 20.5 in another), and a line's place in the buffer is free again
+after the 11 cycles. Other users of the bus wait for the writes as before, not for
+the 11 cycles of a line still in the buffer.
+
+With it, model - console in the logger's stretches: osWritebackDCacheAll +1.8%
+(was +11.1%), audio done to osSpTaskLoad +2.2% (+5.2%), osSpTaskLoad to go +1.1%.
+cpu_timing v24 within 0.4 cycles a round, v25 within 0.3, v19 to v23 as before.
+Games (harness): Beetle Adventure Racing intro 228 / 319 frames, Donkey Kong 64
+deltas 10 / 369 / 41, MGC 2011 "@" -4 VI.
+---
+ ares/n64/cpu/cpu.hpp             |  4 +++-
+ ares/n64/cpu/interpreter-ipu.cpp | 20 +++++++++++++-------
+ 2 files changed, 16 insertions(+), 8 deletions(-)
+
+diff --git a/ares/n64/cpu/cpu.hpp b/ares/n64/cpu/cpu.hpp
+index c2abf191..c08fc730 100644
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -105,7 +105,9 @@ struct CPU : Thread {
+   enum : u32 { RcpWriteClocks = 21, MiWriteClocks = 6, BusTurnaroundCycles = 9, ReadBehindWriteClocks = 9 };
+   //an exception and the eret that ends it cost 4 cycles together (cpu_timing v22: syscall and break into a handler
+   //of five instructions; how they divide is not measured)
+-  enum : u32 { ExceptionCycles = 2, EretCycles = 2, InterruptCycles = 1, SpMemoryReadClocks = 12, CacheWriteBackCycles = 10 };  //InterruptCycles: what an interrupt costs over another exception (cpu_timing v23)
++  enum : u32 { ExceptionCycles = 2, EretCycles = 2, InterruptCycles = 1, SpMemoryReadClocks = 12, CacheWriteBackCycles = 10, CacheWriteBackHoldClocks = 22 };
++  s64 wbSlotFreeAt[2] = {};  //when the two places of the write buffer are free again (lines written back by cache instructions)
++  s64 wbChainFreeAt = 0;     //when the bus has taken the last of those lines  //InterruptCycles: what an interrupt costs over another exception (cpu_timing v23)
+   enum : u32 { UncachedWriteStall = 15 };  //while the RDP draws (rdp_timing v17: 33 cycles per uncached write)
+   s64 clockEpoch = 0;          //Thread::clock is reset at every synchronize(); epoch + clock is monotonic
+   s64 busFreeAt = 0;           //when the last posted write leaves the bus
+diff --git a/ares/n64/cpu/interpreter-ipu.cpp b/ares/n64/cpu/interpreter-ipu.cpp
+index f029f7be..ed303011 100644
+--- a/ares/n64/cpu/interpreter-ipu.cpp
++++ b/ares/n64/cpu/interpreter-ipu.cpp
+@@ -248,16 +248,22 @@ auto CPU::CACHE(u8 operation, cr64& rs, s16 imm) -> void {
+ 
+   }
+   //a data cache operation costs 5 cycles, 7 when it invalidates a line that was valid, 11 when it writes a dirty
+-  //line back; an instruction cache operation 6 (cpu_timing v20, v24). The line written back is posted and the CPU
+-  //goes on; only when the line before it has not left the bus yet does the operation wait for that, and for the
+-  //system clock's next edge (v24: 512 dirty lines one behind the other take 21.3 cycles each in one row of RDRAM,
+-  //31.75 each in another row every time; one dirty line in four or eight takes 11 whatever the row)
++  //line back; an instruction cache operation 6 (cpu_timing v20, v24). The line written back goes into the write
++  //buffer and the CPU goes on. The buffer holds two lines. The bus takes them one after the other, 11 cycles and
++  //the write itself for each (21 cycles in the row of RDRAM the CPU used last, 31.5 in another), and a line's place
++  //in the buffer is free again after those 11 cycles. So up to four dirty lines one behind the other cost 11
++  //cycles each, a longer run waits from the fifth or sixth on, and without end every line takes what the bus
++  //takes (cpu_timing v25: runs of 2 to 32 dirty lines between clean ones wait 0, 0, 0.8, 4.8, 20.6, 46.9, 81 and
++  //193.5 cycles a run of 2, 3, 4, 6, 8, 12, 16 and 32; v24: 21.3 / 31.75 cycles a line with every line dirty)
+   u32 extra = operation == 0x14 ? 1 : (operation & 3) == 0 ? 5 : invalidates ? 6 : 4;  //Fill_I: the fill and one cycle (v22: 44.4)
+   if(wbPending) {
+-    //three of the cycles were charged when the line entered the write buffer
+-    if(s64 wait = busFreeAt + WriteBufferCycles * 2 - busNow(); wait > 0) { step((u32)wait); busAlign(); }
+-    step((CacheWriteBackCycles - WriteBufferCycles) * 2);
++    step((CacheWriteBackCycles - WriteBufferCycles) * 2);  //three of the cycles were charged when the line was taken
++    u32 slot = wbSlotFreeAt[0] <= wbSlotFreeAt[1] ? 0 : 1;
++    if(s64 wait = wbSlotFreeAt[slot] - busNow(); wait > 0) step((u32)wait);
++    s64 start = wbChainFreeAt > busNow() ? wbChainFreeAt : busNow(), free = busFreeAt;
+     postWriteBack();
++    wbChainFreeAt = start + CacheWriteBackHoldClocks + (busFreeAt - (free > busNow() ? free : busNow()));  //the 11 cycles and the write
++    wbSlotFreeAt[slot] = start + CacheWriteBackHoldClocks;
+   } else {
+     step(extra * 2);
+   }
+-- 
+2.43.0
+

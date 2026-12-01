@@ -4,7 +4,7 @@
 
 Target ROM: Donkey Kong 64 (J) ― NDOJ, CRC 053C89A7-A5064302, big-endian 32MB
 Target emulator: ares (developed on master 9408cb43; also applies to master as of a774671d, 2026-10-26)
-Updated: 2026-11-19 (series v26: patches 0018 to 0032, results of hardware test ROMs v44 to v74, task_timing v21 to v26 and logger v5; see "Console results of v74, task_timing v25 / v26 and logger v5; patches 0031 / 0032 (series v26): the VI uses the bus only while it reads the picture", "Console results of v72 / v73 and patch 0030 (series v25): the loss table read again from DPC_PIPEBUSY, spans blended without depth measured", "Console results of v70 / v71: the stops came from the padding the ROM put after each list's Sync_Full" (no change to the model), "Console results of v69 (the stop reproduced), patch 0029 (series v24), and a correction to how DPC_CLOCK was read", "Console results of v68, and the loss-per-activity model tried in the harness" (the series stays v23), "Console results of v67: what DK64 draws without the depth buffer is not cheap; a lead on the stops" (no change to the model), "Console results of v66: BAR's second scene loses as little with every pixel written" (no change to the model), "Console results of v65: beside spans that pass the depth test a transfer costs 10 to 12 clk at every width" (no change to the model), "Console results of v64: wide spans do not cost more; what lowered the loss was the depth test failing, not the span width" (no change to the model), "Console results of v63: what a CPU transfer costs, measured directly for each thing the RDP does" (no change to the model), "Console results of v62: a CPU transfer costs little while a texture is loaded; alpha compare and ATOMIC_PRIM are not the cause" (no change to the model), "Console results of v61: what a CPU transfer costs falls into groups by scene" (no change to the model), "Console results of v60: what a CPU transfer costs changes with the spans the RDP is drawing" (no change to the model), "Console results of v59: what a CPU cache line transfer costs, place by place; patch 0028", "Console results of v58: what a CPU bus transfer costs is decided by where in RDRAM it is" (no change to the model), "Console results of task_timing v24, and what is left of the BAR intro" (no change to the model), "Console results of task_timing v23: what the RDP loses while the RSP runs, patch 0027", "Console results of task_timing v22: a real task's transfers repeated without the task" (no change to the model), "Console results of v57: where the RDRAM side of an SP DMA is (VI on), patch 0026", "Console results of v56: the VI's multiplier on bus contention, patch 0025", "Console results of v55: where the RDRAM side of an SP DMA is" (no change to the model), "Console results of task_timing v21: real tasks of the BAR intro, patch 0024", "Console results of v54: the AI's audio DMA and the 344 B feed, patch 0023", "Console results of v53: the effect of placement in RDRAM, patch 0022", "Console results of v49, patches 0018 / 0019", "Console results of v50 / v51, patch 0020" and "Console results of v52, the DPC_CLOCK undercount, patch 0021")
+Updated: 2026-11-27 (series v36: patches 0018 to 0057 (part 34 = task_timing v51 to v69, bus losses by the kind of command in work, the VI's part, wide hidden spans). series v35: patches 0018 to 0048 (part 33 = task_timing v50 / v51, how DPC_CURRENT moves and where a bus delay goes). series v34: patches 0018 to 0045 (part 32 = cpu_timing v23 to v25, logger v6). series v33: patches 0018 to 0041 (part 31 = cpu_timing v20 / v22). series v32: patches 0018 to 0040 (part 30 = cpu_timing v19). series v31: patches 0018 to 0039, results of hardware test ROMs v44 to v75, task_timing v21 to v49 and logger v5; see "Patch 0039 (series v31): the first and last rows of a triangle, and the spans' constants measured primitive by primitive; console results of task_timing v49 and rdp_timing v75", "Patch 0038 (series v30): a triangle row walked all the way round at the scissor's edge; console results of task_timing v45 to v48", "Patches 0036 / 0037 (series v29): CPU cache fills priced by the RDRAM row, what an SP DMA transfer takes and what it costs the RSP's work beside it; console results of task_timing v32 to v44", "Patches 0034 / 0035 (series v28): CPU register reads, and instruction fills away from the line before; console results of task_timing v28 to v31", "Patch 0033 (series v27): the depth test done on a shadow of the depth buffer; console results of task_timing v27", "Console results of v74, task_timing v25 / v26 and logger v5; patches 0031 / 0032 (series v26): the VI uses the bus only while it reads the picture", "Console results of v72 / v73 and patch 0030 (series v25): the loss table read again from DPC_PIPEBUSY, spans blended without depth measured", "Console results of v70 / v71: the stops came from the padding the ROM put after each list's Sync_Full" (no change to the model), "Console results of v69 (the stop reproduced), patch 0029 (series v24), and a correction to how DPC_CLOCK was read", "Console results of v68, and the loss-per-activity model tried in the harness" (the series stays v23), "Console results of v67: what DK64 draws without the depth buffer is not cheap; a lead on the stops" (no change to the model), "Console results of v66: BAR's second scene loses as little with every pixel written" (no change to the model), "Console results of v65: beside spans that pass the depth test a transfer costs 10 to 12 clk at every width" (no change to the model), "Console results of v64: wide spans do not cost more; what lowered the loss was the depth test failing, not the span width" (no change to the model), "Console results of v63: what a CPU transfer costs, measured directly for each thing the RDP does" (no change to the model), "Console results of v62: a CPU transfer costs little while a texture is loaded; alpha compare and ATOMIC_PRIM are not the cause" (no change to the model), "Console results of v61: what a CPU transfer costs falls into groups by scene" (no change to the model), "Console results of v60: what a CPU transfer costs changes with the spans the RDP is drawing" (no change to the model), "Console results of v59: what a CPU cache line transfer costs, place by place; patch 0028", "Console results of v58: what a CPU bus transfer costs is decided by where in RDRAM it is" (no change to the model), "Console results of task_timing v24, and what is left of the BAR intro" (no change to the model), "Console results of task_timing v23: what the RDP loses while the RSP runs, patch 0027", "Console results of task_timing v22: a real task's transfers repeated without the task" (no change to the model), "Console results of v57: where the RDRAM side of an SP DMA is (VI on), patch 0026", "Console results of v56: the VI's multiplier on bus contention, patch 0025", "Console results of v55: where the RDRAM side of an SP DMA is" (no change to the model), "Console results of task_timing v21: real tasks of the BAR intro, patch 0024", "Console results of v54: the AI's audio DMA and the 344 B feed, patch 0023", "Console results of v53: the effect of placement in RDRAM, patch 0022", "Console results of v49, patches 0018 / 0019", "Console results of v50 / v51, patch 0020" and "Console results of v52, the DPC_CLOCK undercount, patch 0021")
 Earlier update: 2026-10-31 (reflects results of hardware test ROMs v9 to v16. VI mode factors, dynamic bus contention, CPU instruction timing and SP DMA are now based on measured values)
 
 ## Conclusion (Summary)
@@ -72,6 +72,16 @@ Earlier update: 2026-10-31 (reflects results of hardware test ROMs v9 to v16. VI
   The rest of v69 is measured: DK64 loses as much with every pixel written (8.2 against 8.1 clk), so the reading of part 19 ("0.56 of it passes") is not supported. v72 measures the table again, read from DPC_PIPEBUSY.
 - Added 2026-11-19, part 23 (**series v25, patch 0030**, ROMs v72 and v73 ran to the end): the loss table is read again from DPC_PIPEBUSY (data fills 0.03 to 0.1 clk lower, instruction fills 0.02 to 0.7), and the row for spans blended without depth, which held another kind of span, has measured values. rms over the 78 lists 0.62 / 0.45 clk (the table of 0029: 0.70 / 0.70).
 - Added 2026-11-19, part 24 (**series v26, patches 0031 / 0032**, ROM v74, task_timing v25 / v26, logger v5): what BAR seg0 lacked was not CPU contention but about 0.03 VI per task that only the game has. The main cause is the VI's vertical blanking (the VI uses RDRAM only while it reads the picture; the replays run through a blanking, a short task in the game never meets one). The VI's load now applies inside the picture only, and the AI beside a running task and loads from the megabyte the VI shows follow the measurements. BAR seg0 239 to 230 (console 231), seg1 323 to 317 (325: worse), DK64 and MGC nearly unchanged. v74: the place of a CPU transfer is a megabyte.
+- Added 2026-11-21, part 25 (**series v27, patch 0033**, task_timing v27): ares was slow in BAR's second scene because the estimated depth pass share was off (the area came from the scissor at the Sync_Full; and no estimate can tell the drawing order). The depth test is now done on a shadow of the depth buffer. BAR's 14 lists +3.1% to 0.0% (rms 3.7 to 1.1%), sparse CPU transfer loss rms 5.07 to 1.30 clk, BAR second scene 317 to 328 frames (console 325). The first scene went from 230 to 248 (console 231): the lists' overpricing had been hiding a shortfall of 1 to 3% that only the game shows. v27: the start line makes +0.0130 VI on the console and +0.0136 in the model, so 0031 has the right size.
+- Added 2026-11-22, part 27 (**series v29, patches 0036 / 0037**, task_timing v32 to v44): what a CPU cache line fill costs the RDP is decided by the 2 KiB row of the RDRAM (the same row about 8 clocks, another row 4.5 more). Replaying the game's own transfers gives console / model = 0.99 to 1.01. An SP DMA transfer was about 15 RSP cycles too long (rsp_timing v16's figure held the instructions of its own kernel). The work the RSP does beside a transfer of its output loses 11 to 18 cycles per transfer (instructions using the memory stage one after another). The RSP alone: +1.6 to +4.0 % -> -0.2 to -0.45 %. The games' figures hardly move.
+- Added 2026-11-22, part 28 (**series v30, patch 0038**, task_timing v45 to v48): replayed without a load, the tasks of BAR's heavy frames have the RSP alone within 0.16 % and the RDP alone 1.3 to 5.3 % short. Cutting the lists into pieces and then timing every command on its own shows why: at the tip of a sliver just outside the scissor the walk along a row goes all the way round, 4096 pixels (about 8200 clocks a row, 0 to 4 rows a frame). The RDP alone: -5.3 / -4.3 / -2.5 % -> -2.7 / -2.95 / -0.2 %. What is left is the price of small triangles (open; task_timing v49 measures it). The games' figures hardly move.
+- Added 2026-11-22, part 29 (**series v31, patch 0039**, task_timing v49 and rdp_timing v75): timed one by one behind their predecessors, triangles show that the model did not count their first and last rows (when their corners are not on whole rows). The older constants made up for that on average, so frames of many small triangles were short and large triangles too dear. The rows are now counted as the RDP draws them, and the constants of spans and triangles come from 14570 primitives of nine lists of three titles. The RDP alone: nine BAR tasks rms 1.73 -> 0.69 %, twelve MGC lists rms 0.76 -> 0.50 %. Games: MGC "@" -23 -> -11 VI, BAR 247 / 330 -> 245 / 328 (console 231 / 325).
+- Added 2026-11-27, part 34 (**series v36, patches 0049 to 0057**, task_timing v51 to v69): with the RDP alone and every command timed on the console, what CPU cache fills, write-backs, the RSP's DMA transfers and the VI cost the RDP was measured per kind of command in work and per place of the fill. Fills hardly count beside loads and state commands (0 to 2.6 clocks; 6 to 10 beside a triangle); write-backs and the RSP's DMA count beside every command. The blended rectangles of captions and HUD lose less than half as much to the VI. Wide spans that fail the depth test as a whole are as cheap as the table says. The unmodified BAR intro: 2109 -> 2135 frames (console 2165), scenes 1 and 5 equal. See "Patches 0049 to 0057".
+- Added 2026-11-25, part 33 (**series v35, patches 0046 to 0048**, task_timing v50 / v51): (1) a DPC_STATUS read looked through the whole queue each time (a twentieth of the host speed with libdragon ROMs); fixed. (2) The console's DPC_CURRENT stops at the end of the command in work (33000 to 45000 ticks at the longest, 6500 to 24000 in the model): now a step per command. (3) A delay by another bus master goes to the command in work, not behind the queue (the screen clears beside a running RSP are 10% longer on the console; model -9.5 to -15%, now -0.6 to -2.4%). BAR, yield request to yielded -32% to +11% (the distribution agrees), audio task -4.6% to -0.2%. Details in the section "Patches 0046 to 0048".
+- Added 2026-11-23, part 32 (**series v34, patches 0042 to 0045**, cpu_timing v23 to v25, logger v6): the CPU's side of a task load brought to the measurements. (1) A halted RSP ran up to 64 CPU cycles ahead of the CPU (how upstream ares is built; the end of an SP DMA transfer the CPU started moved from run to run). (2) A read of an RCP register starts on an edge of the system clock (two thirds of the CPU's). (3) What an SP DMA transfer takes with the RSP halted, and what a row of RDRAM it crosses costs. (4) Cache instructions: +2 for invalidating a valid line; a line written back goes into the write buffer and the CPU goes on. **The write buffer holds two lines** (the logger in the game showed the difference to be in osWritebackDCacheAll alone; a ROM that replays the game's cache state confirmed it). BAR "audio done to task load" +5.2% -> +2.2%. The games' frame counts are those of series v33.
+- Added 2026-11-23, part 31 (**series v33, patch 0041**, cpu_timing v20 / v22): operating-system code ran short for two reasons. (1) **The recompiler did not check the instruction cache tag at branch targets inside a block and lost instruction cache misses** (a defect of upstream ares; of the three a libdragon syscall takes it counted one or two). (2) What instructions cost the CPU (the wait behind a load goes by the rs / rt fields of the next instruction, sd was missing from the stores, exception + eret 4 cycles, cache operations, uncached accesses, RCP registers). The syscall round trip is 447 -> 578 cycles against the console's 580. **First scene of BAR 245 -> 228 (console 231)**, MGC "@" -11 -> -4 VI, DK64's VI in all -1.6% -> +0.9%. "A load directly behind a load always costs +1", reported with v21, was wrong and is corrected by v22.
+- Added 2026-11-22, part 30 (**series v32, patch 0040**, cpu_timing v19): what is left in the first scene of BAR is on the CPU side (operating-system code runs 9 to 13% short). What a cache line transfer takes the CPU itself was measured by the row of RDRAM and put into the model (difference per transfer rms 6.4 -> 0.5 cycles). **The write-back's bus time in the core tree differed from the harness's (25 against 17); both now use the measured value.** The operating-system stretches did not get closer with this patch; cpu_timing v20 looks into them.
+- Added 2026-11-21, part 26 (**series v28, patches 0034 / 0035**, task_timing v28 to v31): what "only the game has" was the logger's waiting loop (reading SP_STATUS all the time). A CPU read of an SP / DP / VI / AI / PI register holds the RDP up for about 0.62 clk (MI: none); 0027 (the loss while the RSP runs) had measured that and is removed. An instruction fill away from the line before costs what a data fill costs (13 clk; was 8.3). The price is decided by the 2 KiB row of RDRAM (v31; not yet in the model). BAR second scene 325 (console 325), DK64 9 / 380 / 34, MGC "@" +3 VI; BAR's first scene stays at 249 (console 231). With a VI that is never switched off, every condition of v28 to v31 is valid.
   Harness: MGC "@" +34 -> +19 VI and start of part 4 +11 -> -1 VI, DK64 long frames 35 -> 34, BAR seg1 321 -> 323 (console 325), BAR seg0 238 -> 239 (console 231).
   The reading of part 22 that most of DK64's depth-compared spans pass was wrong and is corrected (the pass rate is not measured directly). Beside spans of 128 pixels and more the loss depends strongly on the spacing of the transfers (not in the model).
 - Added 2026-11-16, part 10 (ROM v58, no change to the model): what a CPU cache fill costs the RDP is decided not by the drawing mode but by **where in RDRAM the fill reads** (an instruction fill in the colour buffer's megabyte costs 3 to 5 clk more).
@@ -3230,7 +3240,2621 @@ In the game the RDP's own working time is longer (BUFBUSY +38k to 49k clk; the p
 - Place terms by what the RDP is doing (v74). The VI showing the buffer being drawn or the depth buffer (+2 to 3% in v26). The share of pixels passing the depth test is still not measured directly.
 - Why the VI stopped in v25 is not known (v26 did not repeat it). In v25 / v26 the progress picture (green bars) was not visible on the console although the measurement ran to the end; to be fixed in the next ROM.
 
-## Changes (patches 0001 to 0032, harness 9999)
+## Patch 0033 (series v27): the depth test done on a shadow of the depth buffer; console results of task_timing v27 (added 2026-11-21, part 25)
+
+Sources: `hw/task_timing_v27_ntsc_001.txt` (NTSC console, 8 MB; the VI had no effect from the second condition of s1727 on, three VI-on conditions are valid), the earlier `hw/v61_ntsc_001.txt`, `hw/v71_ntsc_001.txt` and BAR logs.
+Evaluated with `bar_tasklog/seg1_cmp.py`, `idle_cmp.py`, `tools/v61_analysis/scenes.py`, `rdp_timing/task_timing_v27/compare.py`. Harness output in `rdp_timing/replay_v27/`.
+
+### 1. Why ares was slow in BAR's second scene
+- Frame by frame from the scene's first frame, series v26 was **+4.2% already with the CPU waiting**, and the CPU's part (normal minus waiting) was 0.93 of the console's. It is not CPU contention but the task itself (the RDP's prices).
+- The game lists replayed with the VI off and no CPU load (v61) say the same: ares minus console, MGC's 9 lists 0.0% on average, DK64's 6 +0.9%, **BAR's 14 +3.1% (four of the second scene +5.2 to 6.0%)**.
+- In the variants of v62 to v68 only the depth-tested drawing was off (+5.6 to 6.7% with only it kept, -1.5 to -1.7% with only the rest kept).
+- With the pass share fixed (series v26, all passing / all failing) the all-failing price agrees with the console's all-failing variant (z_near of v71) within -0.7 to +2.6%, and the console's times give a pass share of **0.62 / 0.67 in the second scene and 0.84 in a heavy frame of the first**. The model estimated 0.75 / 0.95 / 0.91.
+
+### 2. Why the estimate was off
+- The estimate was H(n)/n with the overdraw n = depth-tested pixels over the scissor area, the area taken from **the scissor in force at the Sync_Full**. BAR draws its 3D view in 276 x 148 (22,47 to 297,194) and then its 2D overlay full screen, so n was 1.9 times too small (DK64 ends its frame in the 3D scissor and was right).
+- With the right area the second scene fits (+0.3 to 1.2%) but the first becomes too cheap (2316: -3.5%): at about the same overdraw the pass share depends on the order the game draws in. No estimate from the amount of overdraw fits both.
+
+### 3. Patch 0033: `n64: the depth test done on a shadow of the depth buffer`
+- The timing model keeps a shadow of the depth buffer (the RDP's 18-bit depth stored as 14 bits, per depth image address and colour image width, starting at the far plane, following the fill rectangles drawn into the depth buffer).
+- Each pixel of a depth-tested span gets its depth from the triangle's depth coefficients (or Set_Prim_Depth), is compared, and written when it passes and the mode updates. As on the RDP, a pixel within dz behind what a primitive stored (and within the precision the stored value lost) passes, so a second pass over a surface does not fail; decal passes within dz.
+- Prices: the failing price when all pixels of a span fail, the failing share of a wider span; the CPU loss weighs pass and fail by the share of pixels. The old estimate remains for spans whose depth is unknown, with the area now the largest scissor the depth-tested spans used.
+- Limits: CPU writes into the depth buffer are not seen (rdp_timing's z_near / z_far variants cannot be reproduced); the shadow is not part of a save state (it starts far after a load).
+- Harness knobs: `T_ZSHADOW=0` (the estimate instead of the shadow), `T_ZAREAFRAME=1` (the area from the scissor at the Sync_Full = series v26).
+
+### 4. Results
+| replays (VI off, ares minus console) | series v26 | **series v27** |
+|---|---|---|
+| BAR's 14 lists (RDP alone), mean / rms | +3.1% / 3.7% | **0.0% / 1.1%** |
+| DK64's 6 lists | +0.9% / 1.6% | -0.3% / 1.2% |
+| MGC's 9 lists | 0.0% / 0.7% | +0.1% / 0.7% |
+| CPU transfer loss (rms over the 29 lists, clk): back to back / one in 250 / one in 1000 cycles | 0.55 / 1.23 / 5.07 | 0.47 / 0.52 / 1.30 |
+| the same: instruction fills / stores | 0.48 / 0.83 | 0.39 / 0.59 |
+| six tasks of BAR's first scene (task_timing v26, VI off) | -0.8 to +1.3% | -1.4 to -0.1% |
+
+| games (harness) | series v26 | **series v27** | console |
+|---|---|---|---|
+| BAR second scene, frames | 317 | **328** | 325 |
+| the same, task time with the CPU waiting / normal | +4.2% / +2.8% | **-0.6% / -0.3%** | — |
+| BAR first scene, frames | 230 | 248 | 231 |
+| the same, task time with the CPU waiting (per 20 frames) | -2.8 to +3.1% | -3.2 to -0.8% | — |
+| DK64 deltas 2 / 3 / 4+ | 11 / 378 / 33 | 12 / 369 / 39 | 9 / 386 / 25 |
+| MGC "@" / part 5 | +20 VI / +1.3% | +17 VI / +1.2% | VI 9385 |
+
+- Every replay (comparison with a direct measurement) improved. The long-standing "the sparser the transfers the higher the loss" error of v61 (rms 5.07 clk) is 1.30 clk once the passes are counted properly.
+- BAR's second scene is within -2.5 to +1.7% in every block of 20 frames (normal run), the CPU's part 1.02 of the console's.
+- **The frame count of BAR's first scene got worse (230 to 248; console 231).** Series v26 fitted because the lists' overpricing (+1 to 3%) cancelled what the game has and the model lacks; in v27 that shortfall shows as -1 to 3% everywhere.
+  In this scene a frame whose DP interrupt comes before about 0.87 VI is followed by the next one a VI earlier, so 2% of time are 7% of frames (frames 200 to 219: console 0.82 to 0.87 VI at a period of 2 VI, ares 0.80 VI at 1 VI).
+- DK64 has more frames of 4 VI or longer (33 to 39; console 25). Its lists alone fit (-0.3%), so the cause is elsewhere (not investigated).
+
+### 5. task_timing v27: the replay started on chosen VI lines
+- The same task started on half-line 44 (where the game starts it) against 333 (where v26's replays started): **console +0.0130 VI (three runs within 0.001), model +0.0136 VI** for s1716. The size of patch 0031's picture-only VI load is right.
+- The other conditions are invalid: the VI had no effect (start check 0), for the second time after v25. While it is in that state VI_V_CURRENT still advances, but reads 292 instead of 298 at the same moment, and there is no load on RDRAM.
+  Switching the VI off and on again (done before every run) is the suspected trigger (not confirmed); the next ROM will start the VI once and leave it on.
+- On the console, in the game (CPU waiting) minus the replay (start 44 + AI) is about +0.006 VI for s1716: something only the game has remains.
+
+### 6. What remains
+- BAR's first scene at -1 to 3% (lists -0.8%, what only the game has about 0.006 to 0.02 VI). The distribution of DK64's deltas. MGC part 5 +1.2%.
+- The shadow's limit (CPU writes). Place terms by what the RDP is doing (v74). The VI showing the buffer being drawn or the depth buffer.
+- Checked: syntax of the core; 0001 to 0033 with `git am` and 9999 with `git apply` on upstream a774671d give the core and harness trees. 0001 to 0032 are those of series v26 except for the numbering in the subject.
+
+## Patches 0034 / 0035 (series v28): CPU register reads, and instruction fills away from the line before; console results of task_timing v28 to v31 (added 2026-11-21, part 26)
+
+Sources: `hw/task_timing_v28_ntsc_001.txt` to `hw/task_timing_v31_ntsc_001.txt` (NTSC console, 8 MB; every condition of the four valid), the earlier `hw/task_timing_v23_ntsc_002.txt`, `hw/task_timing_v24_ntsc_001.txt` and BAR logs.
+Evaluated with each ROM's `compare.py`, `tools/tt29cmp.py`, `bar_tasklog/idle_cmp.py`. Harness output in `rdp_timing/replay_v28/` and `replay_v29/`.
+
+### 1. task_timing v28: every condition valid with a VI that is never switched off
+- Against the VI losing its effect half-way (v25 / v27), the VI is now switched on once, during the vertical blanking, and only VI_ORIGIN is written afterwards. It never stopped in the four runs of v28 to v31 (306 conditions).
+- Why the progress picture stayed black: after `display_close()` libdragon's vertical-blank handler remains installed and writes VI_H_VIDEO = 0 on every interrupt (the blank mode of `src/vi.c`). The VI interrupt is now masked right after `display_close()`. The measurements themselves ran with interrupts off and rewrote every register, so the earlier values stand.
+- Start line (half-line 44 minus 333): console +0.010 to 0.014 VI, model +0.007 to 0.014 VI (six tasks); starts on 150 / 250 / 430 / 500 within 0.003 VI for every task. **Patch 0031 is confirmed.**
+- libdragon's blank mode (VI_CTRL 0x3302, VI_H_VIDEO 0) is not a VI that is off: against VI_CTRL = 0 the CPU's fills take 3.7% longer and the tasks 4 to 5% (not in the model).
+
+### 2. task_timing v29: what "only the game has" was the logger's waiting loop
+The same task replayed with nothing changed but how the CPU waits. Against a wait that touches no bus (the SP interrupt seen in the Cause register):
+
+| the CPU waits by | the task takes | per read |
+|---|---|---|
+| reading SP_STATUS / DPC_STATUS / VI_V_CURRENT / AI_STATUS / PI_STATUS all the time | +3.3 to 3.8% | 0.61 to 0.68 clk |
+| reading MI_INTR all the time | 0.0% | 0 |
+| reading an uncached RDRAM word all the time | +28 to 33% | 6.9 to 7.9 clk |
+| the polling of the replays v21 to v28 | +1.7 to 2.3% | — |
+
+- The game logger's "CPU waiting" is a loop that reads SP_STATUS. Replayed with that loop the task takes what it takes in the game: +0.002 / +0.002 / +0.002 / -0.001 VI. What parts 24 and 25 called "what only the game has" was the logger's own loop.
+- **Correction (patch 0027)**: "while the RSP is not halted the RDP loses 0.82% / 1.43% more" was the SP_STATUS reads of v23's measuring loop.
+
+### 3. Patch 0034: `n64: a CPU read of an RCP register holds the RDP up; no loss for the RSP merely running`
+- A CPU read of an SP, DP, VI, AI or PI register costs a working RDP 0.375 clk x (1 + (VI factor - 1) x 6.4); none for MI. The term of 0027 is removed.
+- An uncached read of RDRAM costs the RDP 5.9 clk (x the usual scales) and takes the CPU 2 cycles longer beside a working RDP. An MI register read takes 11 cycles, not 23.
+- Check: every row of v29 within -0.7 to +1.6% (the bus-free wait +1.1 / -0.2 / -0.6 / -0.2 / -0.6 / +0.5%; before +0.8 to +2.7%).
+  v23's rows with the RSP running beside the RDP (against the RDP alone): VI off console +0.31 to 0.52% / model +0.27 to 0.45%, VI on +0.47 to 0.85% / +0.47 to 0.73%, from the new term alone.
+- BAR's first scene with the CPU waiting (console and model both in the SP_STATUS loop): -1.2 to +1.3% per 20 frames. The model of the task itself fits.
+- BAR reads 75 to 140 registers per frame: in normal play the term does nothing. It matters for the waiting loops of test ROMs and of the logger.
+
+### 4. task_timing v30: CPU transfers beside a real task
+With a waiting loop that touches no bus: RDP clocks lost per CPU transfer (mean of six tasks).
+
+| CPU transfer | beside the RDP alone: console / 0034 | beside the task: console / 0034 | beside the RSP alone: console / 0034 |
+|---|---|---|---|
+| data fill (unused megabyte, 4112 bytes apart) | 13.1 / 12.6 | 13.2 / 12.1 | 1.4 / 2.5 |
+| instruction fill (8224 bytes apart) | 13.2 / 8.7 | 13.4 / 8.3 | 1.4 / 2.5 |
+| store (fill + write-back) | 20.3 / 19.0 | 20.5 / 18.1 | 2.5 / 5.7 |
+
+- An instruction fill far from the one before costs what a data fill costs. The old value came from rdp_timing's load, a stretch of code run straight through.
+- Transfers with a pause (one in 250 CPU cycles) cost the same each. Data by megabyte (beside the task): 13.4 (megabyte 0), 15.5 (1), 14.7 (2), 15.3 (3) clk.
+
+### 5. Patch 0035: `n64: an instruction cache fill away from the line before it costs the RDP what a data fill costs`
+An instruction fill whose line is not the one after the instruction line fetched before it is priced (and placed) as a data fill.
+
+### 6. task_timing v31: the price is decided by the 2 KiB row of RDRAM
+Beside the RDP alone, with the fills a given distance apart (s1716 / s1727 / s1772, clk).
+
+| distance (bytes) | 16 / 32 | 64 | 256 | 1024 | 2048 and more |
+|---|---|---|---|---|---|
+| data fills | 8.1 to 8.5 | 8.2 to 8.6 | 8.8 to 9.2 | 10.5 to 11.2 | 12.6 to 13.7 |
+| instruction fills | 8.3 to 9.0 | 8.4 to 9.2 | 8.9 to 9.7 | 10.7 to 11.5 | 13.1 to 14.1 |
+
+- A fill in the 2 KiB row of the fill before it is cheap (data 8.2, instructions 8.7), one in another row about 4.5 to 5.4 clk dearer; in between, in proportion to the rows crossed (1024 bytes apart = every second fill). Data fills behave the same way.
+- A data fill elsewhere in the same megabyte between two consecutive instruction lines makes both dear (26.8 to 28.5 clk per round); one in another megabyte (the other half of the same RDRAM chip, or another chip) leaves the instruction fill cheap (21.7 to 22.9). The state is kept per megabyte.
+- In the megabyte of the FIFO the RDP reads, consecutive instruction fills cost only 0.3 clk more.
+- **With this rule in the model (per megabyte, the row the CPU used last) every row of v31 is reproduced** (cheap side within 0.3 clk, dear side -1.2 to +0.3 clk).
+  **But the games get worse** (MGC "@" -35 VI, DK64 19 / 366 / 38, BAR second scene 332): consecutive data fills become cheap and the CPU's contention shrinks.
+  Even with every fill at the dear price the CPU's part in BAR is 0.81 to 1.04 of the console's.
+- So the rule is not in the series (harness knob `T_ROW=1`). A game's fills are not back to back: code runs in between. Whether a fill stays cheap after a pause has not been measured (task_timing v32 does).
+
+### 7. Results (series v28)
+| games (harness) | series v27 | **series v28** | console |
+|---|---|---|---|
+| BAR second scene, frames | 328 | **325** | 325 |
+| BAR first scene, frames | 248 | 249 | 231 |
+| DK64 deltas 2 / 3 / 4+ | 12 / 369 / 39 | **9 / 380 / 34** | 9 / 389 / 25 |
+| MGC "@" / parts 1 to 5 | +17 VI / -0.1 / +0.2 / +0.1 / +0.1 / +1.2% | **+3 VI** / +0.0 / -0.1 / +0.0 / -0.1 / +1.2% | VI 9385 |
+
+- BAR's second scene is within one frame of the console in every block of 60 VI.
+- BAR's first scene does not fit. By frame number, the CPU's part (normal minus waiting) is 0.82 / 0.85 / 1.12 / 0.82 / 0.94 / 0.81 / 0.82 / 1.03 of the console's (with 0034 alone 0.73 to 1.01).
+- **These results contain a cancellation.** 0035 prices every data fill dear (consecutive ones should be cheap), while transfers beside a real task are 5 to 12% too cheap in the model (below). Both are to be put right with v32's result.
+
+### 8. What remains
+- CPU transfers beside a real task are 5 to 12% too cheap (beside the RDP alone 1 to 6%); beside the RSP alone the model is 1.7 to 2.3 times too dear. The RSP alone runs 1.8 to 4.2% slow in the model.
+- The price of consecutive fills with pauses (v32), which decides whether 0035 is replaced by the row rule.
+- BAR's first scene (249 against 231). DK64's frames of 4 VI or longer (34 against 25). MGC part 5 +1.2%.
+- Not measured: CPU register writes, reads of SI / RI registers and of DMEM. Not in the model: the VI's load in the H_VIDEO = 0 blank mode.
+- Checked: syntax of the core; 0001 to 0035 with `git am` and 9999 with `git apply` on upstream a774671d give the core and harness trees. 0001 to 0033 are those of series v27 except for the numbering in the subject.
+
+## Patches 0036 / 0037 (series v29): CPU cache fills priced by the RDRAM row, what an SP DMA transfer takes and what it costs the RSP's work beside it; console results of task_timing v32 to v44 (added 2026-11-22, part 27)
+
+Two systematic differences were left after series v28: (a) how much a CPU cache line fill holds the RDP up, (b) the RSP alone (1.6 to 4.2 % longer in the model).
+All the test ROMs replay six F3DEX2 tasks of the first scene of the BAR (J) intro (s1716 / s1727 / s1745 / s1767 / s1772 / s1905). Times are in RDP clocks (62.5 MHz) = RSP cycles.
+
+### 1. A CPU cache fill is priced by the 2 KiB row of the RDRAM (v32 to v37 -> patch 0036)
+| measurement (beside the RDP alone, VI on, clocks per fill) | s1716 | s1727 | s1772 |
+|---|---|---|---|
+| fills in the same row (16 bytes apart, pseudo-random pauses) | 7.57 | 7.95 | 8.16 |
+| fills in another row each (4112 bytes apart, same pauses) | 12.84 | 13.13 | 13.52 |
+| VI off: same row / another row (v33) | 6.08 / 10.47 | 6.22 / 10.73 | 6.30 / 10.79 |
+
+- Per megabyte, a fill in the 2 KiB row the CPU used last is cheap, one in another row costs 4.4 to 5.6 clocks more (v31, v33); strides in between follow the share of fills that cross a row.
+- A cheap fill stays cheap after a pause of 24 to 1000 cycles (v32). The price of another row does not depend on the distance or the direction (v36: 4 KiB / 16 KiB / 64 KiB / backwards give the same value).
+- Sequential stores are not cheap (the write-back closes the row; v36). An instruction fill costs what a data fill costs (v37).
+- The rows survive in megabyte 0, where the game's code, the FIFO and the RSP's data are (v34 / v35: 9.5 to 9.9 against 8.8 to 9.1 elsewhere). The AI does not close a row.
+- A loop of constant period locks to the RDP's rhythm and its value moves by +-1 clock (the same load gave opposite orders in v33 and v36). The values with pseudo-random pauses (v37) are the reference.
+- **Patch 0036**: in `RDP::timingCpu()` a fill = the instruction table's value (data fills 0.3 less) + 4.5 x (1 + (VI factor - 1) x 0.6) in another row. One row per megabyte (write-backs and uncached reads update it). 0.6 clocks more while an RSP task runs. Replaces 0035's rule (only the line after the previous instruction line is cheap).
+
+### 2. Checked with the game's own transfers (v38)
+The cache line fills and write-backs the emulator's CPU made during these tasks in the game (s1716: 20048, s1727: 17166; time and address, harness `ARES_CPU_TRACE`) were replayed beside the same task.
+
+| row (clocks per entry, row - no load) | s1716 console / model | s1727 console / model |
+|---|---|---|
+| beside the task, at the recorded times | 17.68 / 17.79 | 18.33 / 18.31 |
+| beside the task, in order only | 17.80 / 17.71 | 18.26 / 18.26 |
+| beside the RDP alone, at the recorded times | 17.05 / 16.81 | 17.39 / 17.58 |
+
+- With the real sequence of addresses (megabytes 0 to 3) the model's price per transfer agrees with the console within 0.6 %.
+- Fills in megabyte 4 alone (used by neither the RDP nor the VI) are 5 to 18 % too dear in the model (the table walk 3.63 / 4.45 and so on). Left as it is.
+- What is left in BAR's first scene (-0.5 to -0.8 % in frames with the same number of yields) is as large as the error of a task without load (+-1.2 %); the difference in frame counts is seen as its amplification at the 1 VI threshold.
+
+### 3. The RSP alone: the SP DMA transfers were too long (v39, v40)
+- v39: the CPU sampled SP_STATUS while the RSP ran. DMA busy for 13.1 to 14.5 % of the time on the console, 17.2 to 21.2 % in the model. The CPU's register reads do not change the RSP's time (+-0.2 %).
+- **SP_PC read while the RSP runs is not the program counter on the console** (the values gather at addresses with the low bits clear). Upstream ares returning random numbers is reasonable.
+- The DMA replay rows of task_timing v23 / v24 read again: without the transfers console and model agree to 0.05 % (the instruction timing is exact), with them the model is 14.5 to 16.3 cycles longer per transfer.
+- v40 (256 equal transfers per run, VI off):
+
+| item | console | model of series v28 |
+|---|---|---|
+| a transfer handed over while the one before it runs (period of 1000 B, read / write) | 151.3 / 143.3 cycles = 1.21 / 1.146 per 8 bytes | 38 / 28.7 + 1.2 per 8 bytes |
+| fixed part of a transfer started after the one before it ended (read / write) | about 14.5 / about 7.5 | 38 / 28.7 |
+| the time in between (8 to 23 cycles in steps of one, up to 300) | no effect | - |
+| another 2 KiB row of the RDRAM (0x480000 and 0x4C0000 in turn) | +5 to 7 | none |
+| VI on (1000 B, handed over continuously) | x1.18 to 1.20 | x1.14 |
+
+- rsp_timing v16's "38 cycles for 8 bytes" was one iteration of its kernel (11 instructions) less an empty loop (3): the kernel's eight instructions and its polling were in it. The model had used that value since patch 0006 (my misreading).
+
+### 4. The RSP's work beside a transfer of its output is slowed (v41 to v44)
+With the durations of 3. alone the RSP's part of the six tasks was 0.9 to 1.5 % too fast. Over the 1783 stretches between two output writes (v39), the 1121 without any read transfer give console - model = **+14.98 +- 0.60 cycles, with a coefficient of -0.000 +- 0.001 on the stretch's length**: a constant per output write.
+- Ruled out: writing a new value to DP_END (v42: 0.00 cycles with the RDP frozen and running), writes to consecutive addresses (+1.3), chains of alternating direction (+4.2), mfc0 from DP registers (agrees).
+- **v43 (the real tasks with one instruction of the microcode changed)**: with the output transfer shortened to 8 bytes the console saves 11.3 to 17.7 cycles more per transfer than the model; with every transfer waited for they agree (+-3.5). F3DEX2 starts the transfer of its output (352 bytes) and goes on with the next command: the work done meanwhile is what is slowed.
+- **v44 (16 kinds of work beside a transfer)**, what a transfer adds (RSP cycles per transfer, write 352 B / 1000 B):
+
+| work (one iteration of the delay loop) | console | series v29 |
+|---|---|---|
+| none / 4 `addiu` / 4 `vaddc` / 4 `vmudh` / 4 x (`vaddc`, `addiu`) / `jal` + `jr` | 3.2 / 3.6 | 3.2 / 3.6 |
+| 4 `lw` (the same for 4 `lh`, `lqv`, `sw`, and `lw` + `vaddc`) | 10.2 / 38.5 | 9.5 / 37.8 |
+| 4 x (`lw`, `addiu`) | 4.2 / 12.5 | 5.5 / 13.2 |
+| `lw`, `vaddc`, `lh`, `vmudh`, `lqv`, `addiu`, `vand`, `lhu` | 8.2 / 27.5 | 8.2 / 29.5 |
+| 4 `mfc2` | 14.2 / 53.4 | 7.2 / 24.5 |
+
+- Only instructions that use the memory stage (loads, stores, moves from a coprocessor) lose time, and only close to one another. Arithmetic, dual issues and branches lose nothing; a load every five cycles loses nothing (v41); nothing is lost during the fixed part at the start of a transfer.
+- **Patch 0037**: (1) an SP DMA transfer takes 1.21 (read) / 1.146 (write) cycles per 8 bytes, plus 14.5 / 7.5 when it is started after the one before it has ended, plus 5 in another row (one row per megabyte); a transfer that was waiting starts without the fixed part.
+  (2) While the bytes of a transfer move, an instruction using the memory stage loses a cycle when the cycle before it held one too, a third of a cycle when the one two cycles before did. The interpreter adds it per instruction, the recompiler per block.
+- Not in the model: runs of `mfc2` (about twice the above on the console), a constant of about +2 that a read transfer costs work running beside it, and SP writes that coincide with the RDP reading its commands while it runs (+0.4 to +8).
+
+### 5. Results (series v29)
+| the RSP alone in the six tasks (model - console) | series v28 | durations only | **series v29** |
+|---|---|---|---|
+| s1716 / s1727 / s1745 | +3.2 / +2.9 / +2.8 % | -0.9 / -1.2 / -0.9 % | -0.2 / -0.45 / -0.2 % |
+| s1767 / s1772 / s1905 | +1.6 / +1.8 / +4.0 % | -1.55 / -1.35 / -1.1 % | -0.4 / -0.2 / -0.3 % |
+
+| games (harness) | series v28 | 0036 only | **series v29** | console |
+|---|---|---|---|---|
+| BAR intro, frames (first scene / next scene) | 249 / 325 | 245 / 328 | 246 / 330 | 231 / 325 |
+| DK64 demo, frame deltas 2 / 3 / 4 or more | 9 / 380 / 34 | 16 / 371 / 38 | 15 / 371 / 37 | 9 / 389 / 25 |
+| MGC demo, parts 1 to 5 | +0.0 / -0.1 / +0.0 / -0.1 / +1.2 % | -0.4 / -0.2 / -0.4 / -0.6 / +0.8 % | -0.4 / -0.2 / -0.4 / -0.6 / +0.8 % | - |
+| MGC demo, position of the "@" frame | +3 VI | -26 VI | -28 VI | VI 9385 |
+
+- **The games' figures are further from the console than with series v28.** Series v28's agreement held a cancellation: 0035 priced every data fill as a fill in another row (too dear) against terms that were missing. 0036 / 0037 are values measured directly on the console, and each term agrees on its own (1. to 4.).
+- The graphics tasks of all three titles are bound by the RDP, so the RSP's durations (0037) hardly move the games' figures. The cause of what is left is not identified; candidates are the term missing for DK64's layout (the VI showing the buffer being drawn), the +-1.2 % error of a task without load, and the CPU fill prices that are 5 to 18 % too dear in megabyte 4.
+- Checked: syntax of the core; 0001 to 0037 with `git am` and 9999 with `git apply` on upstream a774671d give the core and harness trees. 0001 to 0035 are those of series v28 except for the numbering (NN/37).
+
+## Patch 0038 (series v30): a triangle row walked all the way round at the scissor's edge; console results of task_timing v45 to v48 (added 2026-11-22, part 28)
+
+### 1. Where this started: the game frame by frame
+The first scene of the BAR intro (231 frames) under series v29 was set against the console's logger frame by frame.
+- With the CPU waiting (the task itself), the model is 0.00 % from the console over the 231 frames, but 1.1 to 1.4 % (0.008 to 0.034 VI) short in frames 110 to 149.
+- In the normal run, frames 140 to 158 alternate between 3 VI and 2 VI on the console and are all 2 VI in the model. A frame becomes 3 VI when its DP interrupt comes after about 1.905 VI; the model's even frames miss that by 0.002 to 0.07 VI. After a 3-VI frame the CPU's work of the next frame is light and of the one after heavy, so the alternation keeps going. Nearly all of the difference in frames (246 against 231) comes from stretches of this kind (58 to 63, 77 to 79, 109 to 134, 140 to 158).
+- Scene changes are timed, so from about frame 200 on the frame numbers of two runs no longer match.
+
+### 2. task_timing v45: the tasks of the heavy frames without a load
+The graphics tasks of frames 10 (control), 120, 135, 146, 152, 214 (first scene), 245, 262 and 300 (next scene) were dumped in the harness and replayed on the console (VI on, from half-line 44, AI playing). Model - console:
+
+| task | RSP alone | RDP alone | task, RSP done | task, DP done |
+|---|---|---|---|---|
+| `bar_s1716` (frame 10) | -0.03 % | +0.44 % | +1.06 % | +1.39 % |
+| `bar_f120` | -0.06 % | -5.33 % | -2.15 % | -1.55 % |
+| `bar_f135` | +0.01 % | -4.43 % | -1.98 % | -1.94 % |
+| `bar_f146` | -0.16 % | -1.76 % | -0.90 % | -0.59 % |
+| `bar_f152` | -0.12 % | -1.89 % | -1.35 % | -0.84 % |
+| `bar_f214` | -0.00 % | -1.29 % | +0.15 % | -0.30 % |
+| `bar_f245` | -0.16 % | -1.50 % | -0.26 % | -0.54 % |
+| `bar_f262` | -0.12 % | -0.07 % | +0.94 % | +0.99 % |
+| `bar_f300` | -0.03 % | -1.33 % | +2.93 % | +1.38 % |
+
+- The RSP alone is within 0.16 % in all nine (patch 0037 holds for tasks it was not made from).
+- Replayed with the wait of the in-game logger (a loop of `lw SP_STATUS`), the console gives what the logger gave in the game (0.687 / 1.411 / 1.449 / 1.413 / 1.406 against 0.689 / 1.409 / 1.450 / 1.414 / 1.406 VI): the replay stands for the game.
+- What the heavy frames lack is on the side of the RDP alone.
+
+### 3. task_timing v46 / v47: the RDP alone, piece by piece
+The lists were cut into 54 to 87 pieces of about equal model time and the RDP timed on each (VI off): the two words at the end of a piece are replaced by a Sync_Full for the time of the piece, the piece is run as an ordinary list and the DP interrupt awaited.
+- v46 stopped on the console. When the next DPC_START / DPC_END is written within a few microseconds of a piece ending in its Sync_Full, the DP interrupt shows again 4 ticks after the DPC_END write. The ROM took that for the end of the piece and put the list's words back before the RDP had read the Sync_Full, which cut a 22-word triangle in two. The cause is not established. v47 does not take an interrupt for the end while DPC_CURRENT is not at the end of the piece, and waits 200 us after each piece: none of its 1384 entries shows anything unusual.
+- Stepping DPC_END and reading the increase of DPC_BUFBUSY did not work: the counter does not count while the last commands fetched are being carried out (the increases add up to 30 to 60 % less than the list).
+- The RDP alone (VI off, the whole list, model - console): `bar_s1716` +0.56 %, `bar_f120` -5.28 %, `bar_f135` -4.25 %, `bar_f146` -1.80 %, `bar_f152` -1.98 %, `bar_f214` -0.55 %, `bar_f245` -0.74 %, `bar_f262` -0.90 %, `bar_f300` -2.46 %. As large as with the VI on: it is what the lists hold, not the VI's factor.
+- The shortfall sat in a few pieces. Four of `bar_f120`'s 83 are 8.8k to 10.4k clocks short each (41 to 46 % of the piece), two of `bar_f135`'s 8.4k / 8.8k, one of `bar_f300`'s 34k (71 % of the piece, and all of the list's shortfall). Their triangles are small and hardly reach outside the scissor; their texture loads take what the console's DPC_TMEM says.
+
+### 4. task_timing v48: every command on its own
+The 42 pieces more than 9 % short were cut at every command (five tasks, 551 to 1658 pieces).
+- Eight of the 1634 triangles took 8106 to 8289 clocks more than the model (one 16436: two rows). All are a few rows and a few pixels.
+- **Why**: the RDP walks a row from where the major edge (XH) stands on the row's reference sub-scanline towards the far end of the span and counts the pixels in 12 bits. A row is drawn when one of its four sub-scanlines is valid and the four do not all lie beyond the same side of the scissor, and the second test is made with the edges as they are on all four, the sub-scanlines above YH and below YL included, where the edges have crossed. The tip of a sliver just outside the scissor can therefore be a drawn row whose span, clamped to the scissor, ends on the scissor's edge behind the start of the walk. The counter then goes round: 4096 pixels at the pipeline rate (2 clocks a pixel in 2-cycle mode, about 8190 clocks) with nothing drawn.
+- The edges are computed as in `span_setup.comp` of the parallel-rdp that ares ships (MIT licence). The test "a drawn row whose walk starts beyond the end of its span" finds the nine rows and not a single row of the other 1625 triangles.
+- Rows of this kind in the nine lists: `bar_f120` 4, `bar_f135` 2, `bar_f300` 4, none in the six others.
+- v48 ran with the VI still fetching in what was meant to be "VI off" (libdragon's blank state after `display_close`: probe 96754, against 93.7k in v46 / v47; it differs from boot to boot). The walk does not use the RDRAM, so the finding stands, but v48's absolute values are not used for anything else.
+
+### 5. Patch 0038
+`timingTriangle()` in `timing.cpp` makes the test for every row and adds, for each such row, (4096 - the pixels by which the start lies beyond the end) x the pipeline rate (1 clock in 1-cycle mode, 2 in 2-cycle, 0.5 in fill / copy). `timing.scissorQuarter[4]` keeps Set_Scissor's values in quarter pixels (also serialized). The harness knob `T_WRAP=0` gives series v29.
+
+### 6. Results (series v30)
+| the RDP alone (VI off, model - console, the v47 ROM) | series v29 | **series v30** |
+|---|---|---|
+| `bar_f120` / `bar_f135` / `bar_f300` | -5.28 / -4.25 / -2.46 % | -2.71 / -2.95 / -0.19 % |
+| `bar_s1716` / `bar_f146` / `bar_f152` | +0.56 / -1.80 / -1.98 % | the same |
+| `bar_f214` / `bar_f245` / `bar_f262` | -0.55 / -0.74 / -0.90 % | -0.55 / -0.74 / -0.93 % |
+| rms of the differences per piece (`bar_f120` / `bar_f135` / `bar_f300`, clocks) | 2254 / 1616 / 3781 | 959 / 965 / 805 |
+
+| games (harness) | series v29 | **series v30** | console |
+|---|---|---|---|
+| BAR intro, frames (first scene / next scene) | 246 / 330 | 247 / 330 | 231 / 325 |
+| DK64 demo, frame deltas 2 / 3 / 4 or more | 15 / 371 / 37 | 14 / 376 / 35 | 9 / 391 / 25 |
+| MGC demo, parts 1 to 5 | -0.4 / -0.2 / -0.4 / -0.6 / +0.8 % | -0.4 / -0.1 / -0.4 / -0.5 / +0.8 % | - |
+| MGC demo, position of the "@" frame | -28 VI | -23 VI | VI 9385 |
+
+- The games' figures hardly move: a frame has 0 to 4 such rows, and most have none.
+- **What is left**: the RDP alone of the heavy frames, -1.8 to -3.0 %. In v48 a Z-buffered textured triangle (0x0F) run on its own costs about 70 clocks more than the model whatever its size; a regression on v47's pieces (the triangles one behind the other) says +48 for those of up to 4 rows and -13 for larger ones. Alone and in sequence differ, and regressions have been wrong three times in this work, so nothing of this is in the model. task_timing v49 measures it directly (the primitives cut one by one and in pairs, giving what each costs behind its predecessor; VI_CTRL = 0).
+- Also not in the model: in the task with a 1 MiB FIFO the RSP beside the RDP is 0.7 to 1.35 % slower on the console (all nine tasks); the piece of `bar_s1716` that is one large triangle is 16 % too long in the model.
+- Checked: syntax of the core; 0001 to 0038 with `git am` and 9999 with `git apply` on upstream a774671d give the core and harness trees. 0001 to 0037 are those of series v29 except for the numbering (NN/38).
+- Data: `hw/task_timing_v45` to `v48_ntsc_001.txt`, `rdp_timing/task_timing_v45` to `v49/`, `rdp_timing/replay_v32/compare_v45.txt`, `compare_v47.txt` / `compare_v47_all.txt` (series v29), `compare_v47_0038.txt` / `compare_v47_0038_all.txt` (series v30), `compare_v48.txt` / `compare_v48_all.txt`, `games_v30.txt`. Analysis: `tools/tt47tri.py` (the triangles of a piece), `tools/tt48edge.py` (the edge walk and the test), `tools/tt47feat.py`.
+
+## Patch 0039 (series v31): the first and last rows of a triangle, and the spans' constants measured primitive by primitive; console results of task_timing v49 and rdp_timing v75 (added 2026-11-22, part 29)
+
+### 1. task_timing v49: a primitive behind its predecessor
+56 pieces of the lists of five BAR tasks were cut into units (a primitive with the state commands in front of it) and timed one by one and in pairs (two ways of pairing). "Unit j behind its predecessor" = (the pair j-1, j) - (unit j-1 alone); what a piece costs beyond its commands cancels. VI_CTRL = 0 (probe 93256).
+- Behind a predecessor and alone differ by about 10 clocks on the console.
+- 1767 depth-tested textured triangles, model - console (series v30, clocks):
+
+| rows drawn | 1 | 2 | 3 | 4 | 5 | 6 | 7-8 | 9-12 | 13-20 | 21+ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| difference | -4 | -44 | -60 | -60 | -55 | -52 | -27 | -16 | -25 | +24 |
+
+- **Why**: the model counted a row when its centre line lay between YH and YL. The RDP draws every row that has a valid sub-scanline, so a triangle whose corners are not on whole rows has a first and a last row the count did not see. Triangles with 0 / 1 / 2 such rows were 15 / 64 / 121 clocks short (those of 3 to 6 rows): about 50 clocks a row.
+- A row walked all the way round (patch 0038) costs 128 to 161 clocks (146 on average) beyond its 4096 pixels.
+
+### 2. Counting the rows is not enough
+With those rows counted, BAR's small triangles fit (-9 to 0 for 2 to 6 rows) but whole lists become too long: BAR's heavy frames +1.4 to +2.3 %, its light frames +1.6 to +4.4 %, the twelve MGC lists +2.09 % on average (up to +7.6 %), DK64 +2.6 %. The constants per span and per triangle, fitted to whole lists, made up for the missing rows on average. They have to come from measurements of single primitives.
+
+### 3. rdp_timing v75: nine replayed lists of three titles, primitive by primitive
+`bar_i2274`, `bar_2316`, `dk64_d6373`, `mgc_p1_0152` / `p2_1802` / `p3_2555` / `p4_3794` / `p5_5360` / `p6_5810` were cut into units (14570 in all) and timed as in v49 (VI_CTRL = 0, probe 93047, nothing unusual).
+The difference to the model with the rows counted, per triangle as "constant + rows x coefficient":
+
+| kind of span | triangles | per triangle | per row |
+|---|---|---|---|
+| depth-tested, 320 wide (BAR, DK64; with v49) | 4027 | -3 | +4.3 |
+| depth-tested, 640 wide (MGC) | 331 | +3 | +4.0 |
+| blend only, 640 wide (MGC) | 5969 | +35 | +1.1 |
+| write only, 640 wide (MGC) | 4001 | +29 | -0.1 |
+
+(+ = the model is longer.) A depth span was about 4 clocks too dear, a write-only or blend-only triangle about 30 (the share of the missing rows that the older constants carried).
+- The units add up to 1 to 2 % less than the whole list (a bias of pair - single), so the constants per triangle were set for the whole lists to fit (-14 write only, -27 blend only).
+- Also seen, not in the model: a Load_Block is 18 (BAR) / 27 (MGC) / 76 (DK64) clocks short. Twenty tall thin depth-tested triangles with alpha compare in `bar_2316` are 40 to 57 % too long (about 1700 clocks each; spans whose pixels are all discarded seem to be cheap - not confirmed). A small write-only triangle overlaps the drawing of its predecessor and takes 23 to 44 clocks (the model's least time is 66).
+
+### 4. Patch 0039
+- `timingTriangle()`: the rows the edge walk (that of patch 0038, the formulas of parallel-rdp's `span_setup.comp`) finds valid and whose centre line lies outside YH to YL are priced as spans.
+- Constants: a depth span `depthSpan` 10 -> 14.3 below the tables (320 wide), `depthSpanWide` 5 -> 9, `blendOnlySpanWide` 7 -> 8, per triangle `blendOnlyTri` -27 (new) and `writeOnlyTri` 0 -> -14, a row walked all the way round `roundRow` 146 (new).
+- Harness knobs: `T_EDGEROWS=0 T_WRAPROW=0 T_ZSP=10 T_ZSPW=5 T_WOTRI=0 T_BLTRI=0 T_BLSPW=7` give series v30.
+
+### 5. Results (series v31)
+| the RDP alone (VI off, model - console) | series v30 | **series v31** |
+|---|---|---|
+| nine BAR tasks (v47: s1716 / f120 / f135 / f146 / f152 / f214 / f245 / f262 / f300) | +0.56 / -2.71 / -2.95 / -1.80 / -1.99 / -0.55 / -0.74 / -0.93 / -0.19 % | +0.82 / -0.67 / -1.37 / -0.48 / -0.44 / +0.41 / +0.43 / -0.51 / -0.42 % |
+| the same, rms | 1.73 % | 0.69 % |
+| the nine lists of v75 (bar_i2274 / bar_2316 / dk64_d6373 / mgc p1 / p2 / p3 / p4 / p5 / p6) | -0.56 / +0.77 / +0.04 / +1.21 / +0.22 / -1.75 / -0.47 / +0.43 / -0.30 % | +0.21 / +1.24 / -0.53 / +1.20 / -0.18 / -0.39 / -0.59 / +0.20 / -0.10 % |
+| the same, rms | 0.84 % | 0.67 % |
+| twelve MGC lists (the older replay ROMs), mean / rms | -0.03 / 0.76 % | +0.04 / 0.50 % |
+| v49's depth-tested triangles of 2 to 6 rows, model - console | -44 to -60 clocks | -13 to -24 clocks |
+
+| games (harness) | series v30 | **series v31** | console |
+|---|---|---|---|
+| BAR intro, frames (first scene / next scene) | 247 / 330 | 245 / 328 | 231 / 325 |
+| DK64 demo, frame deltas 2 / 3 / 4 or more | 14 / 376 / 35 | 19 / 372 / 34 | 9 / 391 / 25 |
+| DK64 demo, VI in all | 1323 | 1320 | 1320 |
+| MGC demo, parts 1 to 5 | -0.4 / -0.1 / -0.4 / -0.5 / +0.8 % | -0.3 / -0.1 / +0.1 / -0.4 / +0.8 % | - |
+| MGC demo, sum / position of the "@" frame | -0.2 % / -23 VI | -0.0 % / -11 VI | VI 9385 |
+
+- BAR's next scene is within one frame in every block of 60 VI. Its first scene has 245 frames (console 231); the difference sits in block 6 (29 against 25) and the last block (36 against 29).
+- DK64's sum of VI equals the console's, but the distribution of the frame deltas does not (19 against 9 frames of 2 VI, 34 against 25 of 4 VI or more).
+- **What is left**: the RDP alone is -0.4 to -1.4 % in the heavy frames. The terms above that are not in the model (spans whose pixels alpha compare discards, Load_Block, the overlap with the predecessor), the RSP beside the RDP about 1 % slower on the console in the task with a 1 MiB FIFO, and the CPU's share in the later part of BAR's first scene.
+- Checked: syntax of the core; 0001 to 0039 with `git am` and 9999 with `git apply` on upstream a774671d give the core and harness trees. 0001 to 0038 are those of series v30 except for the numbering (NN/39).
+- Data: `hw/task_timing_v49_ntsc_001.txt`, `hw/v75_ntsc_001.txt`, `rdp_timing/task_timing_v49/`, `rdp_timing/v75/`, `rdp_timing/replay_v32/compare_v49.txt` / `compare_v49_all.txt` / `compare_v75.txt` (series v30), `compare_v47_0039.txt` / `compare_v49_0039.txt` / `compare_v75_0039.txt` (series v31), `fit_v75.txt`, `evalall_edgerows.txt` (the trial that only counts the rows), `games_v31.txt`. Analysis: `tools/tt49cls.py`, `tools/tt75fit.py`.
+
+## Patch 0040 (series v32): what a cache line transfer takes the CPU itself depends on the row of RDRAM; console results of cpu_timing v19 (added 2026-11-22, part 30)
+
+### 1. Why: what is left in the first scene of BAR is on the CPU side
+The logs of series v31 (`bar_tasklog/ares_v31*.srm`) against the console's (`hw/bar_tasklog_hw_005` / `006`), event by event (`tools/bar_events.py`, the first 200 frames, ticks of the Count):
+| stretch | console | series v31 | difference |
+|---|---|---|---|
+| the graphics task (CPU waiting, per 20 frames) | - | - | +1.5 / -0.4 / 0.0 / +0.4 / +0.9 / +0.7 / +0.1 / +0.3% |
+| VI interrupt -> yield request | 7192 | 6430 | -10.6% |
+| audio done -> graphics task load | 7365 | 6715 | -8.8% |
+| task load -> go | 1616 | 1425 | -11.8% |
+| VI interrupt -> audio task done (RDP idle) | 65346 | 62987 | -3.6% |
+
+The task itself agrees; the operating-system code (interrupt handling, scheduler, task load) is short. In the model 60 to 70% of these stretches is cache misses (VI -> audio load: 96 instruction fills, 123 data fills, 105 write-backs; the harness's `ARES_IRQ_LOG=1`).
+
+### 2. cpu_timing v19 (`hw/cpu_timing_v19_ntsc_001.txt`, `rdp_timing/cpu_timing_v19/`)
+RCP idle. Generated code touches 256 lines, timed with the COP0 Count. 75 cases x VI off / VI on inside the picture / VI on inside the vertical blanking x 3 runs. CPU cycles per transfer beyond the loop itself (VI off):
+| transfer | console | series v31 |
+|---|---|---|
+| data fill, lines 16 to 256 bytes apart | 34.1 to 34.9 | 40 |
+| data fill, 2 KiB or more apart, random | 41.5 | 40 |
+| 512 / 1024 bytes apart | 35.8 / 37.7 | 40 |
+| megabytes 4 and 5 in turn (16 apart each) | 34.0 | 40 |
+| two places of one megabyte in turn | 41.5 | 40 |
+| instruction fill, lines following each other | 43.6 | 48 |
+| instruction fill, 2 KiB or more apart | 51.1 | 48 |
+| store miss, same row / another | 38.5 / 44.7 | 40 |
+| fill + write-back of the evicted line (next miss at once): each in its row | 46.0 | 59 |
+| the same, the line written back in another row | 56.7 | 59 |
+| the same, both in another row | 64.2 | 59 |
+| the same, 48 cycles to the next miss | 47.7 | 46 |
+
+- **The 2 KiB row the CPU used last in a megabyte is cheap for the CPU itself too** (by 7.4 cycles a fill, 10.7 a write-back). The row is remembered per megabyte. These are the rows task_timing v31 to v35 found in what a fill costs the RDP.
+- Inside the blanking the VI changes nothing. Inside the picture a data fill takes 4.1 to 4.8 cycles longer when the misses are apart or alternate between two places (6.8 / 5.7 in one unbroken run), an instruction fill 3.9 / 6.5.
+- mfc0 costs one more cycle when the next instruction uses its result (Count, Status and Cause alike; nothing more alone). The model charged Count one cycle always.
+
+### 3. Patch 0040
+- `CPU::busRowUse()`: the row the CPU used last in each megabyte, updated by fills, write-backs and uncached reads and writes, whether the RDP works or not. `RDP::timingCpu()` takes "same row" from it.
+- Fills 34 / 41.5 (data) and 43.5 / 51 (instruction) cycles, a store miss 4.5 / 3 more, a write-back on the bus 10 / 20.5, the eviction 3. Half cycles are kept (`synchronize()` dropped an odd clock).
+- The VI's part inside the picture: data 3.7 / 3.9, instruction 3.36 / 5.6 cycles x `viPicture`.
+- A data fill beside the RDP stalls 4 cycles (5): task_timing v33's loads re-read with the row prices take 27.0 / 30.7 ticks a round on the console, 27.08 / 30.80 in the model.
+- The recompiler's inline instruction fill charged its 48 cycles before waiting for the bus; it is charged after the wait (`icacheStall()`).
+- `hazardCycles()`: mfc0 as a load.
+- **A difference between the core and the harness, fixed**: the write-back's bus time was 25 cycles in the core tree since patch 0008 (the write buffer), 17 in the verification harness (`T_FILL_W=17` in the knob file `knobs_v6.txt`); the figures reported for the games were the harness's (17). With the core's value the harness gives BAR 241 / 328, DK64 21 / 357 / 45, MGC "@" -9 VI (`rdp_timing/replay_v32/games_v32.txt`). Both now use the measured 10 / 20.5. The other knobs (`T_STALL_*`, `T_UCREAD`, `T_UCW`, `T_WB_SYNC`, `T_TURN`, the fill base values) were checked to agree with the core.
+
+### 4. Results (series v32)
+| cpu_timing v19 (console - model, cycles per transfer, 58 cases) | series v31 | **series v32** |
+|---|---|---|
+| VI off: mean / rms / largest | +1.25 / 6.36 / 31.4 | **-0.03 / 0.51 / 1.95** |
+| inside the blanking | +1.12 / 6.34 / 31.1 | -0.11 / 0.52 / 2.05 |
+| inside the picture | -0.06 / 6.59 / 29.8 | +1.14 / 2.16 / 8.21 |
+
+Left inside the picture: a store miss evicting a dirty line with 48 cycles to the next miss +8, store misses +-3. The cases shaped like operating-system code (`c_*`: per line of code one load, one store, two write-backs) are -1.5 to -2 (1%).
+
+| games (harness) | series v31 | **series v32** | console |
+|---|---|---|---|
+| BAR intro (frames of the first / the next scene) | 245 / 328 | 245 / 328 | 231 / 325 |
+| DK64 DKTV (frame deltas 2 / 3 / 4 or more) | 19 / 372 / 34 | 19 / 380 / 23 (1289 VI in all, -1.6%) | 9 / 388 / 25 (1311 VI) |
+| MGC 2011 (parts 1 to 5 / sum / "@") | -0.3 / -0.1 / +0.1 / -0.4 / +0.8% / -0.0% / -11 VI | the same | - |
+
+**The event stretches of BAR did not get closer** (`rdp_timing/replay_v32/bar_events_v32.txt`): VI interrupt -> yield request -8.8%, audio done -> load -12.5% (CPU waiting) / -13.5%, load -> go -10.8% / -8.7%, VI -> audio done -4.5%. The row prices are as measured, but they are not why the operating-system code is short.
+
+### 5. Next measurement: cpu_timing v20 (`rdp_timing/cpu_timing_v20/`)
+- 89 loops of one kind of instruction each (loads and stores of every width, the unaligned ones, FPU moves and control registers, HI / LO, multiplies and divides, shifts, branches and jumps, COP0, cache instructions, uncached RDRAM and RCP registers).
+- One syscall and one SP interrupt through libdragon's exception handler (every register saved and restored, as an operating system's exception path does), with warm and with empty caches. The model: syscall 447 / 3740 cycles. For the interrupt rows the reference is the interpreter (`ares_reference_interpreter.txt`: 1002 / 2370 cycles), because the recompiler does not take an interrupt before the end of the block.
+- Data: `hw/cpu_timing_v19_ntsc_001.txt`, `rdp_timing/replay_v32/compare_v19_v31.txt` / `compare_v19_0040.txt` / `v19_ares_0040.txt` / `v33_ares_0040.txt` / `bar_events_v31.txt` / `bar_events_v32.txt` / `games_v32.txt`, `bar_tasklog/ares_v31*.srm` / `ares_v68*.srm` (v68 = the harness of series v32, `headless_m68`).
+
+## Patch 0041 (series v33): instruction cache misses the recompiler lost, the wait behind a load, sd, exceptions, cache operations, uncached accesses; console results of cpu_timing v20 / v22 (added 2026-11-23, part 31)
+
+### 1. Measurements (`hw/cpu_timing_v20_ntsc_001.txt`, `hw/cpu_timing_v22_ntsc_001.txt`, NTSC console, RCP idle)
+151 loops of four instructions timed with the COP0 count (v20: 89, v22: 62); a syscall and an SP interrupt through libdragon's exception handler; syscall / break into a handler of our own at the exception vector; SP DMA transfers started by the CPU. v21 stopped on the console and left no file, so v22 writes a start line and saves before every case and runs the exception cases last (v22 ran to the end).
+
+CPU cycles a round beyond a loop of four nops (console | model of series v32):
+| loop | console | series v32 |
+|---|---|---|
+| `lw t2` x4 (ld / lb / lh / lwu / lwc1 f2 / ldc1 f2 alike) | 3.0 | 0 |
+| `lw t2; lw t3`, `ld t2; ld t3`, `ldc1 f2; ldc1 f4` (other registers) | 0.0 | 0 |
+| `lw t2; lw t3, 0(t2)` | 2.0 | 2.0 |
+| `lw t2; addiu t2, zero, 5` (the next instruction **writes** the register) | 2.0 | 0 |
+| `lw t2; beq t2, t2` / `bne` | 1.0 | 0 |
+| `lwl; lwr`, `ldl; ldr` | 3.0 | 0 |
+| `sd` x4 / `sd; ld` x2 | 3.0 / 2.0 | 0 / 0 |
+| syscall / break into five instructions and eret | model +4.0 | — |
+| cache Hit_Write_Back_D (clean line) / Hit_Invalidate_I | 4.0 / 5.0 | 3.0 / 3.0 |
+| `sw; nop; cache Hit_Write_Back_D` (written back) | 14.1 | 7.0 |
+| cache Fill_I | 44.4 | 48.5 |
+| lw from uncached RDRAM / two, 2 KiB apart | 32.5 / 81.0 | 31.0 / 62.0 |
+| four sw to uncached RDRAM, in a row / 2 KiB apart | 59.8 / 102.3 | 56.9 / 56.9 |
+| uncached sw; uncached lw | 44.6 | 46.0 |
+| `lw MI_INTR` / `lw SP_STATUS`, DPC, VI, AI, PI, RI, SI | 11.0 / 21.5 | 10.0 / 22.0 |
+| `sw SP_STATUS` x4 / `sw MI_MASK` x4 | 34.9 / 5.0 | 32.9 / 3.0 |
+| `sw SP_STATUS; lw SP_STATUS` | 26.0 | 30.5 |
+
+### 2. A defect of the recompiler (upstream ares)
+The recompiler checked a line's instruction cache tag only at the first instruction of a block and at the first instruction of a line. **A branch inside the block that lands in the middle of a line passes neither**, so a line that was not in the cache (or had been evicted by a line of the same index) ran without a fill and stayed out of the cache. The interpreter checks at every fetch. libdragon's syscall path with warm caches takes three instruction cache fills a call (lines of the same index evict each other): the interpreter charged three, the recompiler one or two (seen with `ARES_EXC_LOG=1`). **The check is now also emitted at every branch target inside a block** (`cpu/recompiler.cpp`, `isInternalEntry`). With it the recompiler equals the interpreter (`tools/recompiler_check.c`).
+
+### 3. Changes to the model (patch 0041)
+- **The wait behind a load (or mfc0)**: +1 when the rs or rt **field** of the next instruction equals the register loaded, whether that instruction reads the field or writes it, a branch included. An FPU load is compared with the next FPU load's register only. A load behind a load of another register costs nothing.
+- **sd** was missing from the stores of `hazardCycles()` (an omission of the implementation). An operating system saves a context with a run of sd: they were charged one cycle each, now two.
+- **An exception costs 2 cycles and eret 2** (4 together measured; the split is not).
+- **Cache operations**: 5 cycles on the data cache, 6 on the instruction cache, Fill_I the fill and 2. One that writes a dirty line back waits until it has left the bus.
+- **Uncached RDRAM**: a read takes 33.5 cycles in the row the CPU used last in that megabyte, 41.5 in another; a word written is 16.5 / 27 on the bus.
+- **RCP registers**: an SP register write 10.5, an MI write 3, an MI read 12, any other read 22.5. A read behind a write may start 4.5 cycles before the write is over.
+- **Correction**: "a load directly behind a load always costs +1", reported with the v21 ROM, was wrong (inferred from tests with the same register and from fitting the syscall; `lw t2; lw t3` = 0.0 in v22 refutes it). No patch with that rule was delivered.
+- **Not adopted**: the time of an SP DMA transfer the CPU starts. Polled from the CPU the console takes 33 / 47 ticks for 64 bytes read (the RDRAM row decides), 60 / 61 for 208, 144 / 148 for 1024, 33 for 64 written, the same in every run. The model's values move by one poll with the phase of the loop (208 bytes: 31 to 58). Starting 14 to 23 cycles later for the CPU did not reproduce the console's pattern in any trial, so nothing is added (`T_DMACPU` of the harness, default 0).
+
+### 4. Results (series v33)
+| test ROM (console − model, cycles a round) | series v32 | **series v33** |
+|---|---|---|
+| cpu_timing v20: of 88 loops within ±0.3 / rms | 63 / 2.51 | **81 / 0.27** |
+| cpu_timing v22: loops (without the interrupt and the ROM read) rms | 6.72 | **0.9** |
+| cpu_timing v19 (58 cache line transfer cases) rms: VI off / blanking / picture | 0.51 / 0.52 / 2.16 | 0.53 / 0.55 / 2.17 |
+| syscall round trip through libdragon (every register saved and restored), caches warm | 580 \| 447 | **580 \| 578** |
+| the same, caches empty | 3796 \| 3740 | **3796 \| 3816** |
+
+Left in v22: a DMEM read +6.0, two uncached reads 256 bytes apart −2.2, uncached writes 2 KiB apart +1.4.
+
+Operating-system stretches of the BAR intro (`tools/bar_events.py`, first 200 frames, ticks of Count, `rdp_timing/replay_v32/bar_events_v33.txt`):
+| stretch | console | series v32 | **series v33** |
+|---|---|---|---|
+| VI interrupt to yield request | 7192 | −8.8% | **−0.6%** |
+| VI interrupt to audio task done (RDP idle; waiting / normal run) | 65346 / 64586 | −4.5% | **−0.3 / −0.1%** |
+| audio done to graphics task load (waiting / normal) | 7365 / 6892 | −12.5 / −13.5% | +5.0 / +5.7% |
+| task load to go (waiting / normal) | 1616 / 1476 | −10.8% | +2.5 / +3.8% |
+| audio task (RDP busy) | 76567 | — | −4.9% |
+| yield request to yielded | 7442 | — | 4895 (−34%) |
+
+| games (harness) | series v32 | **series v33** | console |
+|---|---|---|---|
+| BAR intro (frames of the first / next scene) | 245 / 328 | **228 / 319** | 231 / 325 |
+| the same, first scene by 60 VI | — | 38 28 27 26 24 25 33 27 | 39 28 27 26 24 25 33 29 |
+| DK64 DKTV (frame deltas 2 / 3 / 4 and more, VI in all) | 19 / 380 / 23, −1.6% | 11 / 368 / 40, +0.9% | 9 / 385 / 25 |
+| MGC 2011 (parts 1 to 5 / sum / "@") | −0.3 / −0.1 / +0.1 / −0.4 / +0.8% / −0.0% / −11 VI | −0.3 / −0.1 / +0.2 / −0.3 / +0.8% / +0.0% / **−4 VI** | — |
+
+The first scene of BAR goes from 14 frames off to 3, and every block of 60 VI is within 2 frames of the console's. DK64's total moved to the other side of the console (−1.6% to +0.9%), with 15 more frames of 4 VI and more than the console.
+
+### 5. Left
+- Audio done to task load (+5%) and task load to go (+2.5 to 3.8%) are now too long. The audio task beside the RDP −4.9%.
+- Yield request to yielded is 34% short (the coupling of the RSP and the RDP FIFO; not worked on). BAR's next scene 319 / 325, DK64's frames of 4 VI and more 40 / 25.
+- Not compared: the SP interrupt into our own handler (console 15.1 cycles a round, model 20.0; the handler did not count its entries, so whether every round took one is unknown), a cartridge ROM read (213.5 | 271.5), SP DMA started by the CPU (above).
+- A load directly behind an uncached store does not wait on the console (model +1; the kind of address is not known from the instruction). The recompiler takes interrupts at the end of a block only.
+- Data: `hw/cpu_timing_v20_ntsc_001.txt`, `hw/cpu_timing_v22_ntsc_001.txt`, `rdp_timing/cpu_timing_v20/`, `rdp_timing/cpu_timing_v22/`, `rdp_timing/replay_v32/compare_v20_v32.txt` / `compare_v20_0041.txt` / `compare_v22_v32.txt` / `compare_v22_0041.txt` / `compare_v19_0041.txt` / `v19_ares_0041.txt` / `v20_ares_0041.txt` / `v22_ares_0041.txt` / `games_v33.txt` / `bar_events_v33.txt`, `bar_tasklog/ares_v73*`, `tools/recompiler_check.c`.
+
+## Patches 0042 to 0045 (series v34): how a halted RSP advances, RCP register reads and SP DMA, cache instructions and the write buffer; console results of cpu_timing v23 to v25 and logger v6 (added 2026-11-23, part 32)
+
+### 1. Patch 0042: a halted RSP does not run ahead of the CPU (how upstream ares is built)
+The SP DMA transfers of cpu_timing v22 (started by the CPU, SP_STATUS polled) took the same time in all eight runs on the console; the model's moved by one or two polls from run to run. `RSP::main()` advanced a halted RSP 128 clocks at a time. Its thread was up to 127 clocks (64 CPU cycles) ahead of the CPU, and a transfer the CPU started was over that much early (or, shorter than the lead, that much late). This is how an operating system loads a task. A halted RSP now steps 3 clocks (one RSP cycle) at a time while a transfer runs, and never past the thread it follows.
+
+| X lines of v22 (ticks) | console | before | now (with 0043) |
+|---|---|---|---|
+| read 64 bytes | 33 / 47 | 31, 32, 45 | 45 |
+| read 208 bytes | 60 / 61 | 31 to 58 | 58 / 59 |
+| read 1024 bytes | 144 / 148 | 124 to 151 | 140 / 153 |
+| read 4096 bytes | 493 / 494 | 469 to 496 | 490 / 491 |
+| write 64 / 1024 bytes | 33 / 141 to 143 | 32 to 58 / 111 to 138 | 33 / 140 |
+
+### 2. Patch 0043: cpu_timing v23 (`hw/cpu_timing_v23_ntsc_001.txt`)
+- **A read of an RCP register starts on the system clock.** Loops of four instructions (cycles a round beyond four nops, console | before): `lw SP_STATUS` 21.5 | 21.5, `lw; andi` 23.0 | 22.5, `lw; andi; lw; andi` 44.0 | 45.0, `lw; lw` 42.5 | 43.0, `lw; nop; lw; nop` 44.0 | 43.0, `lw MI_INTR; andi` 11.0 | 12.0. Every round is a multiple of 1.5 cycles: the CPU's bus runs on the system clock, two thirds of the CPU's. A read starts on its next edge and takes 21 cycles from there (MI 10; DMEM and IMEM 27, from v22). All the loops agree with that.
+- **The end of an SP DMA transfer started by the CPU, to one cycle** (the length write, d slots that touch nothing, one read of SP_STATUS; the smallest d that shows it over): read 8 / 64 / 208 / 1024 / 4096 bytes = 23 / 32 / 63 / 243 / 942 (before 24 / 36 / 69 / 253 / 951), write 8 / 64 / 1024 = 8 / 21 / 222 (12 / 24 / 231); behind a transfer in another 2 KiB row +7 or 8.
+  - With the RSP halted the fixed part is 37 (read) / 17 (write) clocks and 8 bytes take 3.52 / 3.35 clocks (44 / 22 and 3.63 / 3.44 with the RSP running: task_timing v40 / v41).
+  - Every row of RDRAM a transfer goes on into costs 23 clocks (4096 bytes cross two; task_timing v41's transfers one behind the other, +1.2 to 1.9 RSP cycles each, agree).
+- **An interrupt costs one cycle more than another exception** (30.0 cycles a round with a handler of 20 slots, before 29.0).
+- Not in the model: a write that clears an interrupt reaches the CPU's interrupt line 13 to 21 cycles later (a handler with 12 slots or fewer between that write and eret is entered twice: 512 entries in 256 rounds); a read of SP_STATUS while a transfer runs takes about a cycle longer; the transfer of 8 bytes read (console 23, model 19); the use of a value read from uncached RDRAM (console +0, model +1).
+
+### 3. Patch 0044: cpu_timing v24 (`hw/cpu_timing_v24_ntsc_001.txt`)
+Beetle Adventure Racing runs `osWritebackDCacheAll` (`cache 0x01` x 512) before every task load. The same loop with the data cache in a given state (cycles a round beyond the loop with a nop, console | before):
+| state | console | before | 0044 |
+|---|---|---|---|
+| every line invalid | 4.0 | 4.0 | 4.0 |
+| valid and clean (Hit_Invalidate_D and Hit_Write_Back_Invalidate_D alike) | 6.0 | 4.0 | 6.0 |
+| every line dirty (8 KiB in a row / each in another row) | 17.3 / 27.75 | 14.1 / 24.5 | 17.1 / 27.5 |
+| one line in four dirty (the others clean / invalid) | 7.0 / 5.5 | 6.6 to 9.1 / 9.1 | 7.0 / 5.5 |
+| Hit_Write_Back_D: miss, clean / dirty | 4.0 / 17.3 | 4.0 / 14.1 | 4.0 / 17.1 |
+- An operation that invalidates a line that was valid takes 7 cycles (+2). One that writes a dirty line back takes 11, whatever the row: the line goes into the write buffer and the CPU goes on. "It waits until the line has left the bus" (0041) was misread from v20's loop, which wrote a line back every round.
+
+### 4. Logger v6 and cpu_timing v25: patch 0045
+After 0044 the stretch "audio task done to graphics task loaded" was still 6% long in the model. Three more points in the logger (thread dispatch, its eret, before and after `osWritebackDCacheAll`; `bar_tasklog/hook.S` v6, `hw/bar_tasklog_hw_009_v6_normal.srm` / `hw_010_v6_idle.srm`) split it (waiting run, ticks, console | 0044):
+| part | console | 0044 | **0045** |
+|---|---|---|---|
+| audio done to dispatch | 731 | 763 | 774 |
+| context restored | 826 | 802 | 831 |
+| eret to osWritebackDCacheAll | 2753 | 2777 | 2803 |
+| **osWritebackDCacheAll** | **3285** | **3649 (+11.1%)** | **3344 (+1.8%)** |
+| its return to osSpTaskLoad | 226 | 238 | 238 |
+| osSpTaskLoad to go | 1600 | 1615 | 1618 |
+| audio done to osSpTaskLoad | 7821 | 8229 (+5.2%) | 7990 (+2.2%) |
+
+The difference was in `osWritebackDCacheAll` alone. In the game all 512 lines are valid and about 156 are dirty, in runs of 1 to 14 (taken from the model). v24 had no dirty lines in short runs between clean ones. cpu_timing v25 (`hw/cpu_timing_v25_ntsc_001.txt`) replays that state line by line and varies the length of the runs (cycles a run waits beyond 11 a dirty line):
+| run | 2 | 3 | 4 | 6 | 8 | 12 | 16 | 32 | 4 (other rows) | 8 (other rows) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| console | 0 | 0 | 0.8 | 4.8 | 20.6 | 46.9 | 81 | 193.5 | 1.2 | 69.8 |
+| 0044 | 7 | 14 | 21 | 36 | 50 | 79 | 107 | 221 | 63 | 147 |
+| **0045** | 0 | 0 | 0 | 5.3 | 20.5 | 48.6 | 76.5 | 190.7 | 0.5 | 70.4 |
+
+The game's state replayed (a round): console 8.36, 0044 9.06, 0045 8.33.
+- **The write buffer holds two lines.** The bus takes them one after the other, 11 cycles and the write itself for each (10 cycles in the same row, 20.5 in another), and a line's place in the buffer is free again after the 11 cycles. Up to four dirty lines in a run do not wait, the fifth or sixth does, and without end every line takes what the bus takes (21 / 31.5 cycles).
+- Other users of the bus (fills, uncached reads and writes) wait for the writes as before. Making them wait for the 11 cycles of the lines in the buffer as well put "osSpTaskLoad to go" at +4.8%.
+
+### 5. Results (series v34)
+| test ROM (console − model) | series v33 | **series v34** |
+|---|---|---|
+| cpu_timing v23: 11 register read loops, largest | 1.0 cycles a round | **0.02** (uncached read + use alone −0.94) |
+| cpu_timing v23: the end of 16 DMA transfers, largest | 11 cycles | **2** (8 bytes read alone +3 / +4) |
+| cpu_timing v24: 18 loops, largest | 3.6 cycles a round | **0.4** |
+| cpu_timing v25: 18 loops, largest | 3.2 cycles a round | **0.3** |
+| cpu_timing v19 / v20 / v22 | — | unchanged (syscall round trip 580 \| 579) |
+
+| games (harness) | series v33 | **series v34** | console |
+|---|---|---|---|
+| BAR intro (frames of the first / next scene) | 228 / 319 | 228 / 319 | 231 / 325 |
+| BAR: audio done to task load (waiting / normal, logger v5) | +5.0 / +5.7% | **+3.7 / +3.5%** | — |
+| BAR: task load to go | +2.5 / +3.8% | +2.1 / +4.1% | — |
+| BAR: VI interrupt to yield request / to audio done | −0.6 / −0.3% | −0.8 / +0.3% | — |
+| DK64 DKTV (frame deltas 2 / 3 / 4 and more, VI in all) | 11 / 368 / 40, +0.9% | 10 / 369 / 41, +0.9% | 9 / 386 / 25 |
+| MGC 2011 (sum / "@") | +0.0% / −4 VI | +0.0% / −4 VI | — |
+
+The games' frame counts are those of series v33. This series brings the CPU's side of a task load to the measurements; it does not move a frame across the thresholds that decide its length.
+
+### 6. Left
+- Yield request to yielded is 32% short (the coupling of the RSP and the RDP FIFO; not worked on). The audio task beside the RDP −4.6%.
+- In the normal run of logger v6 `osWritebackDCacheAll` is +3.7% (waiting run +1.8%), "its return to osSpTaskLoad" +12 to 21 ticks.
+- DK64's frames of 4 VI and more 41 / 25, BAR's next scene 319 / 325.
+- Data: `hw/cpu_timing_v23` to `v25_ntsc_001.txt`, `hw/bar_tasklog_hw_009_v6_normal.srm` / `hw_010_v6_idle.srm`, `rdp_timing/cpu_timing_v23` to `v25/`, `rdp_timing/replay_v32/compare_v22_0043.txt` / `compare_v23_0042.txt` / `compare_v23_0043.txt` / `compare_v24_0043.txt` / `compare_v24_0044.txt` / `compare_v24_0045.txt` / `compare_v25_0044.txt` / `compare_v25_0045.txt` / `bar_events6_0044.txt` / `bar_events6_0045.txt` / `games_v34.txt`, `bar_tasklog/ares_v80*`, `bar_tasklog/hook6.bin` / `hook6_idle.bin`, `tools/bar_events6.py`.
+
+## Patches 0046 to 0048 (series v35): the cost of a DPC_STATUS read, how DPC_CURRENT moves, where a bus delay goes (part 33)
+
+### 1. Patch 0046: a DPC_STATUS read does not look through the queue
+Since patch 0024 every read of DPC_STATUS examined all 2048 recorded ranges. libdragon's rspq polls DPC_STATUS and never reads DPC_CURRENT, so a libdragon ROM (the Castello demo, PAL) ran at about a twentieth of the host speed (800 frames in 316 s, 15 s with the patch, 14 s without the model). One value is kept instead, the work submitted before the last range that began at a new DPC_START, and compared with the completed work. The behaviour is the same (RAM dumps of BAR, DK64 and MGC identical).
+
+### 2. task_timing v50, patch 0047: DPC_CURRENT stands still while a command is in work
+In BAR the time from a yield request to the yield was 32% short in the model (console mean 7442 ticks). Long yields (12000 to 45000 ticks) came 31 times in 160 on the console and 15 in 154 in the model, and in the model every one of them was the wait in F3DEX2's output routine (IMEM 0x2A8 to 0x2BC: it waits for DPC_CURRENT to pass the place it is about to write, and does not look at the yield request there). task_timing v50 recorded DPC_END and DPC_CURRENT from the CPU while four real tasks ran.
+
+| longest time the read pointer stands (ticks) | s1716 | f120 | f135 | f146 |
+|---|---|---|---|---|
+| console | 45624 | 39060 | 33571 | 45411 |
+| series v34 (moving through a range in proportion to the work) | 6505 | 8381 | 23434 | 24397 |
+| **0047** (a step per command) | 56342 | 35795 | 31405 | 44804 |
+
+The console's pointer stops at the end of the command in work and moves on when the command is done. 0047 records the work of each command (short commands together, up to 256 clocks) and reads the end of the oldest record that is not finished. The RSP's lead (DPC_END - DPC_CURRENT), mean: console 7310 / 4735 / 5594 / 6259, model 7362 / 4887 / 5494 / 6329.
+
+Not in the model: the console's pointer stands 184 to 256 bytes (23 to 32 words) past the end of the command in work (the fetch-ahead; rdp_timing v71 had 23 to 29 words). The harness knob `T_CURLEAD=208` tries it, but the games' figures do not improve (yield +14%, BAR's next scene 318), so the default is 0.
+
+### 3. task_timing v51, patch 0048: a bus delay lengthens the command in work
+With v50's steps paired one by one, the totals agreed to 0.5% but the large primitives (the two screen clears at the start of a frame, large triangles) were 4 to 15% longer on the console. task_timing v51 repeated the recording with one condition taken away at a time (every stand by itself, to one round of the polling loop, about 60 ticks).
+
+| tick at which the second screen clear is done | console | 0047 | **0048** |
+|---|---|---|---|
+| VI off, RDP alone | 39290 to 39360 | 38860 to 38900 (-1.1%) | 39240 to 39340 (0.0%) |
+| VI off, RSP running | 49120 to 49720 | 44410 to 44640 (-9.5%) | 48670 to 49430 (-0.6 to -1.0%) |
+| VI on, RDP alone | 45700 to 45820 | 43816 (-4.2%) | 44796 (-2.1%) |
+| VI on, RSP running | 56750 to 58370 | 49390 to 49730 (-12 to -15%) | 55880 to 57790 (-1.0 to -2.4%) |
+| VI on, RSP running, a tenth of the polling | 56580 to 58400 | 49590 to 49900 | 55130 to 56940 (-2.5 to -3.1%) |
+
+With the RDP alone the clears were right. Beside the running RSP they take 10% longer on the console and took no longer in the model. The prices of the primitives were not the problem; **the place the delays were added** was: what the CPU, an SP DMA or a register read takes from the RDP (`timingDelay`) was added behind everything queued. F3DEX2 runs 8 KiB ahead of the RDP, so the delays of its own transfers landed on commands 8 KiB later. The sum is the same, which is why it did not show up to series v34, where DPC_CURRENT moved evenly.
+
+0048 counts the delays apart (`Timing::delayed`); the records of the read pointer hold the commands' own work and are compared with the completed work less the delays so far. The time at which the queue is done (Sync_Full, the DP interrupt) does not change. There is no new constant.
+
+The stands after the clears (6000 ticks and more, those that pair with the console's), median difference: 0047 -1.5 to -6%, 0048 -0.1 to -1.6% (the light frame s1716 -0.6 to -4%). A tenth of the polling changes the console's clears by 0 to 0.4% only: the register reads are not the cause.
+
+### 4. Results (series v35)
+| BAR's in-game log (model - console) | series v34 | 0047 | **series v35** |
+|---|---|---|---|
+| yield request to yielded (mean 7442 ticks) | -32% | -26% | **+11%** (median 2440 \| 2608, 90th percentile 23376 \| 25968) |
+| audio task (graphics suspended) | -4.6% | -4.3% | **-0.2%** |
+| RSP done to RDP done (waiting / normal run) | +4.0 / +3.8% | +4.5 / +3.8% | **0.0 / -4.0%** |
+| audio done to task load | +3.7 / +3.5% | +2.6 / +3.3% | +2.9 / +1.7% |
+| task load to go | +2.1 / +4.1% | +2.1 / +4.0% | +2.9 / +2.5% |
+
+| games (harness) | series v34 | **series v35** | console |
+|---|---|---|---|
+| BAR intro (frames in the first / next scene) | 228 / 319 | 226 / 319 | 231 / 325 |
+| DK64 DKTV (frame delta 2 / 3 / 4 and more, VI in all) | 10 / 369 / 41, +0.9% | 9 / 373 / 41, +0.8% | 9 / 386 / 25 |
+| MGC 2011 (sum / "@") | +0.0% / -4 VI | +0.0% / -4 VI | - |
+| task_timing v51: RSP halted / DP interrupt (28 rows) | - | -0.1 to +1.8% / -1.4 to +1.9% | - |
+| host speed (Castello, 800 frames, model on) | 316 s | 13 s | - |
+
+The mean yield is the mean of 160 values of a heavy-tailed distribution, with a standard error of about a tenth. The distribution (median, 90th percentile, share of long yields) now has the console's shape.
+
+### 5. Left
+- With the VI on the screen clears are 2 to 3% short (the VI's share of a fill: +16.5% on the console with the RDP alone, +14% in the model).
+- The fetch-ahead of 23 to 32 words (above).
+- BAR's first scene 226 / 231 and next scene 319 / 325, DK64's frames of 4 VI and more 41 / 25.
+- `osWritebackDCacheAll` +3.7% in the normal run of logger v6, and the small items listed under 0043.
+
+- Data: `hw/task_timing_v50_ntsc_001.txt`, `hw/task_timing_v51_ntsc_001.txt`, `rdp_timing/task_timing_v50/`, `v51/`, `rdp_timing/replay_v35/`.
+
+## Patches 0049 to 0057 (series v36): bus losses by the kind of command in work, the VI's part, wide hidden spans. Console results of task_timing v51 to v69 (part 34)
+
+### 1. Method
+- **The time of every command** (task_timing v56 on): the RDP runs alone and the CPU does nothing but read DPC_CURRENT, noting the time and the words moved at every change. On the console the fetch pointer moves ten words at a time and stays 23 to 32 words ahead of the end of the command in work; a command of ten words or more starts when the pointer first exceeds its start by 32 words. That gives the time of every triangle (two runs differ by 20 to 30 ticks rms).
+- **Rows with a load**: between the reads the CPU does one cache line fill (data or instruction, in the 2 KiB row used last or another, per megabyte), a write-back, or the RSP runs DMA transfers; the same commands with and without the load are compared per kind of command (triangles by span width, the stretches between two triangles by their share of drawing).
+- **"VI off"**: the state libdragon's display_close leaves (VI_CTRL = 0x3302, H_VIDEO = 0) lets the VI go on fetching in part in some ROMs (v63: fills +3.3%, drawing +3 to 4%; not in v62). From v64 on VI_CTRL = 0 is written in the vertical blank; the start-up probe (4096 fills) then reads 93,2xx ticks.
+- The tight loop looks for the DP interrupt every 256 rounds (a step of up to 9000 ticks); whole-list times are compared with the tracing ROMs (v51 / v54 / v68).
+
+### 2. Console results and patches
+
+| Patch | Measured on the console | Change |
+|---|---|---|
+| 0049 | a screen clear (fill) takes +16.5% with the VI on (the common factor gives +14.1%); v51 | the VI's part of a fill span x 1.17 |
+| 0050 | a span whose colour image, or whose depth buffer, is in the megabyte the VI shows loses more to the VI (DK64: 1.19 against 1.14); v52 / v53 | `viSpanColour` 0.32, `viSpanDepth` 0.29 |
+| 0051 | a data fill in another row costs 9.1 to 10.0 clocks beside a triangle and 2.3 to 2.6 beside a load, a sync or a state command; v59 | the fetch pointer's records say whether the command draws; the other-row amount is dropped beside commands that do not |
+| 0052 | a data fill in the row used last costs nothing beside such commands (1.8 with the VI on); v60 | base 0, a VI part, 2.3 for another row |
+| 0053 | an instruction fill beside such commands: 0.7 in the same row, 3.9 in another, 4.4 with the VI on; v61 | values for instruction fills |
+| 0054 | a write-back with its fill: 14.9 to 16.3 beside a triangle and still 13.5 beside the other commands; v62 | +1.4 (drawing) / +6.2 (other) for a write-back |
+| 0055 | where the fill is: the depth buffer's megabyte adds +7.3 to 9.4 beside wide spans and +0.3 to 2.1 beside the other commands, the colour buffer's +7.4 to 8.9 / +2.7 to 4.2, the VI's megabyte +5.7 to 7.2 beside the other commands; the blended rectangles of captions and HUD take 1.097 with the VI on (model 1.145); v64 to v66 | place terms split by drawing / other; the VI's part of such a rectangle x 0.37 |
+| 0056 | the RDP beside the running RSP task: 1.112 with the VI off (model 1.114), 1.147 with it on (model 1.161); v67 | the VI factor of SP DMA transfers 1.94 -> 1.1 |
+| 0057 | a span of 17 pixels and more that fails the depth test as a whole costs what the failing-span table says (508 triangles: +9.3% -> +0.3%); v56 to v58 | such spans use the table at any width |
+
+### 3. Results (series v35 -> v36)
+
+| | Console | series v35 | series v36 |
+|---|---|---|---|
+| BAR intro (unmodified ROM), frames of scenes 1 to 6 | 231 / 329 / 409 / 367 / 347 / 482 | 226 / 317 / 397 / 355 / 341 / 473 | 231 / 322 / 399 / 358 / 347 / 478 |
+| the same, total | 2165 | 2109 (-2.6%) | 2135 (-1.4%) |
+| BAR with the in-game logger, scenes 1 / 2 | 231 / 325 | 226 / 319 | 228 / 322 |
+| DK64 frames of 2 / 3 / 4+ VI | 9 / 392 / 25 | 9 / 373 / 41 | 8 / 375 / 42 |
+| DK64 in-game RDP time / RSP time | - | -1.8% / +2.6% (0049) | -0.8% / +2.5% |
+| MGC 2011, the "@" frame | - | -4 VI | -3 VI |
+| replays, the RDP alone (11 lists, VI off) | - | - | -2.1 to +1.0% (mean -0.5%) |
+| replays, RSP and RDP together (VI on, t_sp) | - | +0.3 to +2.0% (0055) | -0.5 to +1.6% |
+
+### 4. Tried and not adopted
+- Price terms per width bucket and per class fitted to the per-command data (including those that came out alike from three data sets): they fit the per-command data but make either the light or the heavy lists worse in the whole-list measurements (v51 / v54 / v68). The console's per-command times contain 1 to 2% lost to the measuring loop itself; the prices are about right in sum.
+- Charging a CPU fill by the table value of the command in work: too much for triangles with narrow spans (the tables were measured beside lists of one kind of span with back-to-back fills).
+
+### 5. Left
+- BAR's scenes 2 to 4 and 6 (4 to 10 frames short). Scenes 1, 2 and 5 react to the 0.6 clocks added to a CPU transfer beside a running RSP task and to the other-row amount; scenes 3, 4 and 6 react neither to the CPU charges nor to the prices. The RSP's running time in the game is +1.7 to 2.4% in frames with a yield. task_timing v69 measures the fills beside a running task.
+- The fetch-ahead of 23 to 32 words is not in the core (harness `T_CURLEAD=208`: t_sp of the second scene's replays +0.6 to 1.4% -> -0.2 to +0.9%).
+- Beside commands that do not draw a data fill costs nothing in a 64 KiB chain but 3 to 5 clocks when a megabyte is read in order (not understood). Fills beside a screen clear are undercharged; the place terms are 1 to 4 clocks high beside small triangles; the CPU's own time for a fill or a write-back is 1 to 4 ticks longer on the console; the RSP task takes 0.4 to 1.2% longer beside the working RDP on the console (model: the same); the row with the RSP's DMA loop sometimes stops on the console.
+- Outputs are in `rdp_timing/replay_v36/`, the sources of the test ROMs in `rdp_timing/task_timing_v52` to `v69`, the console results in `hw/task_timing_v5x to v68_ntsc_*.txt`.
+
+## Patch 0058: the time of a CPU data fill in a megabyte the RDP or the VI uses (task_timing v64 to v66, v69, v35 read again)
+
+### Background
+With the values of task_timing v69 (CPU fills beside a running RSP task) the whole-list times of v35 come to +1.6 to +2.9%, without them to -1.0 to -2.7%. The cause was not on the RDP side: **a round of the CPU's loop** is shorter in the model, so the same loop makes more fills there.
+
+### Measurement (console)
+The time of a round of the tight loop (a read of DPC_CURRENT and one data line fill), from the number of rounds and the time of the list (`tools/tt_rounds.py`). Against 46.0 to 47.9 ticks in a megabyte no one uses:
+
+| megabyte of the fill | VI off | VI on | model before |
+|---|---|---|---|
+| colour buffer | +2.8 ticks | +3.7 | -0.2 to 0 |
+| depth buffer | +2.5 | +2.8 to +3.3 | -0.2 to 0 |
+| the picture the VI shows | n/a | +2.8 to +3.0 | 0 |
+| the display list in work | +0.4 to +0.7 | +0.4 to +0.7 | 0 |
+
+The model made 5 to 13% more fills than the console in these megabytes (3 to 4% more in the others; not explained yet, task_timing v70 looks at it).
+
+### Change (0058)
+A data fill beside the working RDP waits longer by megabyte: colour 5.6 / 7.5 cycles (VI off / VI in the picture), depth 5.0 / 6.2, the VI's picture 5.8, the list 1.0.
+
+### Check (data not used for the values)
+| data | before (0057) | after (0058) |
+|---|---|---|
+| v66 megabyte 2, round time console - model | n/a | +1.3 ticks (as in the megabytes no one uses) |
+| v66 megabyte 3, two fills a round | n/a | -0.1 (megabyte 4: +0.2) |
+| v35 whole lists, task + RDP, megabytes 1 / 2 / 3 | +2.4 / +9.5 / +10.9% | -1.1 / +3.3 / +5.4% |
+| v35 whole lists, RDP alone, megabytes 1 / 2 / 3 | +0.4 / +6.5 / +9.8% | -3.0 / +0.7 / +4.5% |
+| v35 megabytes 0 / 4 | -1.0 to -3.2% | -1.3 to -3.2% |
+
+Games: the BAR intro 2135 -> 2129 frames (console 2165), DK64 frames of 2 / 3 / 4 VI 8 / 375 / 42 -> 8 / 377 / 40 (console 9 / 391 / 25), MGC "@" -3 -> -2 VI. BAR lost 6 frames: the console's slower CPU is now in the model, and what the model has too slow elsewhere shows by that much.
+
+### task_timing v69 (not in the model yet)
+| item | console | model (0057) |
+|---|---|---|
+| RDP loss per fill, RSP halted -> beside the task (data in line order) | 7.5 -> 9.8 clocks (+2.3) | 7.1 -> 8.1 (+1.1) |
+| same (data, another row every time) | 12.6 -> 15.4 (+2.7) | 11.9 -> 13.4 (+1.5) |
+| same (instruction) | 6.7 -> 8.9 (+2.2) | 7.2 -> 8.8 (+1.6) |
+| data fills in stretches with less than 30% drawing | 4.9 -> 9.7, 10.8 -> 15.5 | 2.9 -> 3.2, 5.6 -> 6.6 |
+| time the task loses per fill | 0.7 to 1.2 ticks | 1.1 to 1.4 ticks |
+| task time beside the working RDP | +1.0 to +1.3% | +0.1 to +0.2% |
+
+While the task runs, a data fill beside a load or a state command loses as much as beside a triangle. The harness setting `T_TASKIDLE=1 T_TASKX=0.9` reproduces v69 but gives +1.6 to +2.9% for the whole lists of v35 and 2113 frames for BAR. It goes in once the CPU's round time (task_timing v70) is right.
+
+Outputs: `rdp_timing/replay_v36/task_v69_per_fill.txt`, `task_v69_whole_list.txt`, `rounds_v64_v66_0058.txt`, `regress_v35_0058.txt`, `games_0058.txt`.
+
+## Patch 0059: a CPU data fill beside a load or a state command (task_timing v70 to v72)
+
+### Background
+Patches 0051 and 0052 took the loss of a data fill beside a texture load, a sync or a state command as "nothing in the row used last, 2.3 clocks in another row" (task_timing v59 / v60). Both ROMs read DPC_CURRENT every round of their loop, with the fill straight behind the read.
+
+| ROM | how | data fill in the row used last, beside non-drawing commands (clocks) |
+|---|---|---|
+| v70 | the longer loop, five ways of walking (chain / by address, 64 KiB / 1 MB, megabyte 7 / 4) | 2.8 to 3.0 (whatever the way) |
+| v71 | v60's short loop, the fill straight behind the read | 0.9 |
+| v71 | same, 12 nops between the read and the fill | 3.6 |
+| v71 | same, 12 nops behind the fill | 4.2 |
+
+The tight loop's value depends on where the fill stands relative to the read and is not the value of a game (no register read near its fills).
+
+### Direct measurement (task_timing v72)
+The RDP alone. The waiting loop looks at the Cause register only and touches the bus for the fill only. Every triangle and rectangle of the list was turned into No_Op words. Loss a fill = (time with the fills - time without) / fills.
+
+| condition | console (g3395 / g2760 / f120) | 0058 | 0059 |
+|---|---|---|---|
+| VI off, the row used last | 2.3 / 2.3 / 1.7 | 0.1 | 2.2 |
+| VI off, another row | 6.3 / 6.1 / 5.4 | 2.4 | 6.1 |
+| the game's VI, the row used last | 6.0 / 6.7 / 5.9 | 2.5 | 6.2 |
+| the game's VI, another row | 10.9 / 11.3 / 10.8 | 5.3 | 10.9 |
+| VI off, a pause of 0 to 63 rounds before the fill, row used last / another row | 1.5 to 1.8 / 5.4 to 5.8 | 0.2 / 2.6 | 2.3 / 6.3 |
+
+### Change (0059)
+`cpuIdle[0]` 0 -> 2.1, `cpuIdleVi[0]` 6.5 -> 10.6, `cpuOtherRowIdle[0]` 2.3 -> 3.9. The instruction-fill values ([1]) stay as v61 gave them (a loop of the same kind); v73 measures them again.
+
+### Check (data not used for the values, model - console)
+| data | 0058 | 0059 |
+|---|---|---|
+| v35 whole lists, task + RDP, megabytes 0 / 4 | -1.3 to -2.6% | -0.1 to -0.9% |
+| v35 same, the RDP alone | -2.9 to -4.0% | -1.6 to -2.2% |
+| v35 megabytes 2 / 3 (colour / depth), task + RDP | +3.3 / +5.4% | +4.6 / +6.5% |
+| v38 the game's transfers replayed, t_sp / t_dp | -1.4 / -1.2% | +0.4 / +0.4% |
+| v38 same, the RDP alone | -2.2% | -0.5% |
+| v38 fills with pauses (`_d16_j64` / `_d4112_j64`; the row without a load is +0.5%) | +0.6 / +0.4% | +1.3 / +1.5% |
+
+Games: the BAR intro 2129 -> 2124 frames (console 2165), dp in the game +0.5 / +1.3% -> +0.9 / +1.8% in scenes 1 / 2. DK64 8 / 377 / 40 -> 8 / 378 / 38 (console 9 / 390 / 25). MGC "@" -2 -> +3 VI.
+
+### Remaining
+- With the whole list (v72, VI off) a fill costs 4.4 to 4.8 (row used last) / 8.7 to 9.2 (another row) on the console and 5.1 to 5.5 / 9.5 to 9.8 in the model at 0059: **the charge beside a triangle or a rectangle is about a clock high.** v73 measures it with the VI on.
+- v35's megabytes 2 / 3 are high (`cpuColorIdle` / `cpuDepthIdle` are still the tight loop's values).
+- The BAR frame count has gone down with every correction (0057: 2135, 0058: 2129, 0059: 2124): the model is too slow somewhere else.
+
+### What v71 showed (no model change)
+The tight loop's round being 0.65 to 1.35 ticks longer on the console is not the CPU side but how DPC_CURRENT moves. The console's pointer moves 10 words at a time, so it changes more often (changes within one round: console 441 / 461 / 1647, model 168 / 286 / 726), and every change costs the ROM's own recording 69 to 72 ticks. While one long command is in work the round differs by +0.2 to +0.46 ticks only.
+
+Outputs: `rdp_timing/replay_v36/rounds_v70.txt`, `per_event_v70_0057.txt`, `rounds_v71.txt`, `per_event_v71_0058.txt`, `fills_v72.txt`, `regress_0059.txt`, `games_0059.txt`, `idle_rule_trial_0058.txt`.
+
+## Patch 0060: instruction fills and write-backs beside a load or a state command (task_timing v73)
+
+As patch 0059 (the lists with the drawing commands turned into No_Op words, the RDP alone, a loop that touches the bus for its load only), for instruction fills and stores. Loss a round (clocks, the range of three lists):
+
+| condition | console | 0059 | 0060 |
+|---|---|---|---|
+| VI off, instruction fill, the next line | 1.7 to 2.4 | 0.8 | 2.2 |
+| VI off, instruction fill, 8 KiB on | 6.5 to 7.1 | 3.9 | 6.7 |
+| the game's VI, the next line | 3.9 to 4.5 | 5.7 | 4.3 |
+| the game's VI, 8 KiB on | 9.6 to 10.3 | 9.5 | 9.8 |
+| VI off, a store (a fill and, 512 rounds later, the write-back) | 6.9 to 7.5 | 12.3 to 13.4 | 7.5 to 8.2 |
+
+Change: `cpuIdle[1]` 0.7 -> 2.1, `cpuIdleVi[1]` 13.0 -> 5.6, `cpuOtherRowIdle[1]` 3.2 -> 4.6, `cpuWriteBackIdle` 6.2 -> 0.7. The values before came from loops that read DPC_CURRENT every round (v61 / v62).
+
+### Beside the whole lists (with the drawing)
+| condition | console (g3395) | 0060 |
+|---|---|---|
+| VI off, data fill, row used last / another row (v72) | 4.4 / 9.1 | 5.1 / 9.5 |
+| VI off, instruction fill, next line / 8 KiB on | 4.6 / 8.7 | 5.4 / 9.8 |
+| the game's VI, data fill, row used last / another row | 7.4 / 12.6 | 7.7 / 13.0 |
+| the game's VI, instruction fill | 7.2 | 7.8 |
+| store, VI off / on | 13.7 / 18.7 | 15.0 / 20.0 |
+
+Beside the triangles and rectangles of these three lists a fill is charged 0.5 (VI on) to 0.8 (VI off) clocks too much. With that taken off, all 28 conditions of v72 / v73 are within half a clock and BAR gives 2135 frames (dp in the game -0.4 / +0.6%). But for v35's three heavier frames (s1716 / s1727 / s1772) a fill costs the console 8.6 to 8.9 clocks and the model 7.9 to 8.2, and the whole lists come out 1.3 to 2.2% short; DK64's dp goes to -1.7% and MGC's "@" to -15 VI. **The loss beside drawing differs more from list to list than the model has it.** Nothing is taken off across the board; v74 measures it by kind (big triangles / small triangles / rectangles).
+
+Games (0060): the BAR intro 2126 frames (0059: 2124, console 2165), DK64 9 / 376 / 39 (console 9 / 390 / 25), dp -1.0%, MGC "@" -2 VI.
+
+Outputs: `rdp_timing/replay_v36/fills_v73.txt`, `games_0060.txt`.
+
+## Patch 0061: the charge for a CPU fill beside a triangle or a rectangle (task_timing v72 to v74, v37)
+
+### Measurement
+The "whole list" rows of v72 to v74 (the RDP alone, a loop that touches the bus for the fill only): loss a fill, clocks, console | 0060.
+
+| condition | console | 0060 |
+|---|---|---|
+| VI off, data, row used last (g3395 / g2760 / f120) | 4.4 / 4.8 / 4.6 | 5.1 / 5.5 / 5.1 |
+| VI off, data, another row | 9.1 / 9.2 / 8.7 | 9.5 / 9.8 / 9.5 |
+| VI off, instruction, next line | 4.6 / 5.2 / 5.2 | 5.4 / 5.8 / 5.4 |
+| the game's VI, data, row used last (s1716 / s1727 / g3395 / f120) | 7.7 / 7.7 / 7.3 / 7.2 | 7.9 / 8.3 / 7.7 / 7.5 |
+
+Without the part beside the non-drawing commands (set by 0059 / 0060; about a quarter of the time) the charge beside triangles and rectangles is 0.8 clocks high with the VI off and 0.2 to 0.5 with the game's VI.
+
+### Change (0061)
+`cpuDrawTrim = 0.8`, `cpuDrawTrimVi = 1.0`: while the command in work is a triangle or a rectangle a fill costs 0.8 - 1.0 x (VI scale of the CPU transfers - 1) clocks less (0.4 in the games' mode).
+
+### Why v35 disagreed
+At 0060 this was left out because v35's whole lists came out short. v74 measured two of v35's lists (s1716 / s1727): 7.7, not v35's 8.6 to 8.9. The difference is the loop's period (v35: a fill every 31 ticks at a steady rhythm; v74: every 38 ticks). v37's rows with an uneven pause before every fill give 7.5 to 8.1, on v74's side. **A steady loop of 31 ticks reads about a clock high.** A game's transfers come at uneven intervals, so v37's rows with pauses and v74 are the reference. The model does not follow the period, so v35's whole lists are -1.3 to -2.2% at 0061.
+
+### Check (data not used for the values)
+| data (console) | 0060 | 0061 |
+|---|---|---|
+| v74 s1716 / s1727 (7.7 / 7.7) | 7.9 / 8.3 | 7.6 / 7.9 |
+| v37 with pauses, data, row used last, RDP alone (7.5 / 7.8 / 8.1) | 8.0 / 8.3 / 8.0 | 7.6 / 7.9 / 7.6 |
+| v37 same beside the task (8.0 / 8.3 / 8.5) | 8.8 / 9.1 / 8.8 | 8.4 / 8.7 / 8.4 |
+| v37 data, another row (12.8 / 13.2 / 13.5) | 13.3 / 13.6 / 13.4 | 12.9 / 13.2 / 13.0 |
+| v37 instruction, next line (7.8 / 8.1 / 8.3) | 8.1 / 8.4 / 8.4 | 7.8 / 8.1 / 8.0 |
+| v38 the game's transfers replayed, t_sp / t_dp (no load: +0.5 / +0.8%) | +0.3 / +0.4% | -0.4 / -0.2% |
+
+### Games
+| | 0060 | 0061 | console |
+|---|---|---|---|
+| BAR intro (frames) | 2126 | 2133 | 2165 |
+| BAR with the logger, scenes 1 / 2 | 227 / 320 | 228 / 323 | 231 / 325 |
+| BAR dp in the game, scenes 1 / 2 | +0.7 / +1.3% | -0.4 / +0.7% | 0 |
+| DK64 (2 / 3 / 4+ VI) | 9 / 376 / 39 | 11 / 371 / 42 | 9 / 390 / 25 |
+| DK64 dp in the game | -1.0% | -1.6% | 0 |
+| MGC "@" | -2 VI | -14 VI | n/a |
+
+All the lists measured are BAR's. DK64 and MGC now run faster than the console; DK64's lists are measured the same way next (task_timing v75).
+
+### v74's values by kind (for reference, not used in the model)
+A fill beside a list with one kind of drawing left (clocks, the game's VI, s1716 / s1727 / g3395 / f120): triangles of 9 lines and more 7.8 / 7.8 / 8.0 / 7.3, triangles up to 8 lines 9.6 / 10.1 / 10.4 / 9.1, rectangles 8.6 / 8.6 / 6.6 / 8.8, no drawing 6.9 / 5.9 / 5.9 / 6.0. A rewritten list leaves the depth buffer in another state (no clears), so its time itself differs from the model's by 5 to 17%.
+
+Outputs: `rdp_timing/replay_v36/kinds_v74.txt`, `games_0061.txt`.
+
+## Patch 0062: one charge for a fill beside any triangle or rectangle (task_timing v75)
+
+### Measurement
+v72's method (the RDP alone, a loop that touches the bus for the fill only, the list as it is and with the drawing commands turned into No_Op words) on four DK64 lists. Loss a fill beside the whole list (clocks):
+
+| condition | console (f32 / f120 / f211 / f330) | 0061 |
+|---|---|---|
+| VI off, row used last | 4.5 / 4.3 / 4.5 / 4.5 | 4.0 / 3.9 / 4.0 / 4.1 |
+| VI off, another row | 8.7 / 8.4 / 8.9 / 8.7 | 8.4 / 8.3 / 8.4 / 8.5 |
+| the game's VI, row used last | 7.3 / 7.3 / 7.0 / 7.5 | 6.2 / 6.2 / 6.2 / 6.5 |
+| the game's VI, another row | 12.7 / 12.3 / 12.5 / 12.7 | 11.5 / 11.5 / 11.4 / 11.7 |
+
+With the game's VI the console's DK64 lists lose as much to a fill as its BAR lists (7.2 to 7.7); the model had them a clock lower. The charge beside drawing was the frame's average of a table by kind of span (rdp_timing v60 to v73), which is lower for DK64's one-cycle frames.
+
+Beside the drawing alone (whole list less the part beside the non-drawing commands, the game's VI): BAR 8.0 / 8.4 / 7.8 / 7.7, DK64 8.0 / 8.0 / 7.7 / 8.4. Nearly the same over eight lists of two games.
+
+### Change (0062)
+For fills, the frame's average is replaced beside triangles and rectangles by the fixed `cpuDrawBase = 6.2` (an instruction line; a data line `cpuLineSize` less; then `cpuDrawTrim` of 0061). Write-backs and uncached writes keep the average.
+
+| list (the game's VI, row used last) | console | 0062 |
+|---|---|---|
+| DK64, four lists | 7.0 to 7.5 | 7.1 to 7.4 |
+| BAR s1716 / s1727 / g3395 / f120 | 7.7 / 7.7 / 7.3 / 7.2 | 7.5 / 7.4 / 7.5 / 7.3 |
+| DK64, VI off | 4.3 to 4.5 | 4.8 |
+| BAR, VI off | 4.4 to 4.8 | 4.9 |
+
+### Check and games
+| | 0061 | 0062 | console |
+|---|---|---|---|
+| DK64 dp in the game | -1.6% | 0.0% | 0 |
+| DK64 RSP time in the game | +2.7% | +1.7% | 0 |
+| DK64 (2 / 3 / 4+ VI) | 11 / 371 / 42 | 5 / 382 / 38 | 9 / 391 / 25 |
+| MGC "@" / start of part 4 | -14 VI | -2 / -1 VI | n/a |
+| BAR intro (frames) | 2133 | 2127 | 2165 |
+| BAR dp in the game, scenes 1 / 2 | -0.4 / +0.7% | -0.1 / +1.7% | 0 |
+| v37 with pauses, data, row used last (console 7.5 / 7.8 / 8.1) | 7.6 / 7.9 / 7.6 | 7.5 / 7.5 / 7.5 | |
+| v38 the game's transfers replayed, t_sp / t_dp (no load: +0.5 / +0.8%) | -0.4 / -0.2% | -1.0 / -0.8% | 0 |
+
+DK64 and MGC now agree. **BAR's second scene got worse** (dp +0.7 -> +1.7%, 323 -> 320 frames with the logger, console 325), and v38's replay and v37's s1727 / s1772 are 0.4 to 0.6 clocks short now. The table had the second scene's lists low and s1727 high. A list of that scene is measured the same way next (task_timing v76).
+
+Outputs: `rdp_timing/replay_v36/fills_v75.txt`, `games_0062.txt`.
+
+## Patches 0063 and 0064, task_timing v76, and series v37 in summary
+
+### task_timing v76 (lists of BAR's second scene)
+Three lists of the scene that got worse with 0062, by v72's method. Loss a fill (clocks, the game's VI, row used last):
+
+| list | console | 0062 (fixed value) | 0061 (the table's average) |
+|---|---|---|---|
+| h2172 | 7.2 | 7.5 | 6.9 |
+| h2414 | 6.6 | 7.4 | 6.9 |
+| h2695 | 7.3 | 7.5 | 6.9 |
+| s1727 (reference) | 7.6 | 7.4 | 7.9 |
+
+The second scene's lists lie between the two models, h2414 alone lower. Fills at uneven intervals (`_j64`) give the same (7.3 / 6.6 / 7.1 / 7.6). Beside the drawing alone the eleven lists measured (BAR 7, DK64 4) spread from 6.7 to 8.4. The fixed value is off by 0.36 rms over BAR's seven and 0.21 over DK64's four, the table's average by 0.24 and 0.8; the fixed value is the smaller overall, so 0062 stays. The difference from list to list (0.8 clocks either way, about 1% of the RDP's time) is not modelled.
+
+### Patch 0063: how far a CPU transfer sets a running SP DMA back
+Against task_timing v30 (the RSP task alone, the RDP frozen, a loop that waits on the Cause register and makes one transfer a round). Ticks the task loses a round (six tasks):
+
+| load | console | 0062 | 0063 |
+|---|---|---|---|
+| data fill | 0.9 to 1.3 | 1.2 to 1.5 | 1.0 to 1.3 |
+| instruction fill | 1.0 to 1.2 | 1.1 to 1.4 | 1.0 to 1.2 |
+| store (a fill and a write-back) | 1.6 to 2.1 | 2.7 to 3.3 | 1.7 to 2.0 |
+
+Every transfer set the DMA back 54 system clocks (rsp_timing v19, fills without a pause). A fill now sets it back 45, a write-back 31. DK64's RSP time in the game +1.7% -> +0.6%.
+
+### Patch 0064: the extra for a CPU transfer beside a running RSP task
+task_timing v37 (fills at uneven intervals, three tasks, the game's VI): beside the task less beside the RDP alone (clocks).
+
+| row | console | 0063 | 0064 |
+|---|---|---|---|
+| row used last, pause 0 to 63 rounds | 0.50 / 0.42 / 0.46 | 0.82 / 0.82 / 0.85 | 0.47 / 0.47 / 0.51 |
+| another row, pause 0 to 63 | 0.52 / 0.30 / 0.49 | 0.78 / 0.78 / 0.85 | 0.44 / 0.43 / 0.51 |
+| another row, pause 0 to 255 | 0.85 / 0.18 / 0.53 | 0.77 / 0.80 / 0.83 | 0.42 / 0.44 / 0.49 |
+
+`cpuTask` 0.6 -> 0.35. The 0.6 came from steady loops (v30 to v35).
+
+### Series v37 (patches 0058 to 0064)
+Up to series v36 the charges for CPU transfers (0051 to 0055) rested on loops that read DPC_CURRENT every round. v70 / v71 showed that such a loop's value depends on where the fill stands relative to the read; the charges were measured again with loops without a register read (v72 to v76).
+
+| patch | what |
+|---|---|
+| 0058 | the CPU's wait for a data fill in a megabyte the RDP or the VI uses |
+| 0059 | data fills beside loads and state commands |
+| 0060 | the same for instruction fills and write-backs |
+| 0061 | a lower charge for fills beside triangles and rectangles |
+| 0062 | the same, a fixed value instead of the frame's average of the span table |
+| 0063 | how far a CPU transfer sets a running SP DMA back |
+| 0064 | the extra for a CPU transfer beside a running RSP task |
+
+| | series v36 (0057) | series v37 (0064) | console |
+|---|---|---|---|
+| BAR intro (frames) | 2135 | 2137 | 2165 |
+| BAR by scene | 231 / 322 / 399 / 358 / 347 / 478 | 232 / 323 / 400 / 357 / 348 / 477 | 231 / 329 / 409 / 367 / 347 / 482 |
+| BAR with the logger, scenes 1 / 2 | 228 / 322 | 230 / 323 | 231 / 325 |
+| BAR dp in the game, scenes 1 / 2 | +0.1 / +1.3% | -1.1 / +0.9% | 0 |
+| BAR task time in the game, scenes 1 / 2 | +0.4 / +2.4% | -0.6 / +2.1% | 0 |
+| DK64 dp in the game | -0.8% | -0.5% | 0 |
+| DK64 RSP time in the game | +2.5% | +0.7% | 0 |
+| DK64 (2 / 3 / 4+ VI) | 8 / 375 / 42 | 8 / 375 / 42 | 9 / 391 / 25 |
+| MGC "@" | -3 VI | -6 VI | n/a |
+
+The replays (RDP alone, task alone, loss per fill) are closer to the console and DK64's RSP time in the game went from +2.5% to +0.7%. **BAR's frame count is about the same** (2135 -> 2137; 5 to 10 frames short in scenes 2 to 4 and 6), and DK64's distribution of frame lengths (42 frames of 4 VI and more against 25) has not moved. What remains is not explained by the charges for CPU transfers.
+
+Outputs: `rdp_timing/replay_v36/fills_v76.txt`, `games_0063.txt`, `games_0064.txt`.
+
+## Patch 0065: a CPU transfer that meets an SP DMA (task_timing v77 and v78)
+
+### Purpose
+Patch 0064 charged every CPU cache line transfer 0.35 RDP clocks (times the VI scale) more whenever the RSP was not halted. task_timing v69 (a loop reading DPC_CURRENT every round) read as "beside a running task a fill beside a load or a state command costs what it costs beside a triangle", but values from such a loop depend on where the fill stands relative to the read (v72). The measurement was repeated with a loop without register reads, changing nothing but the state of the RSP.
+
+### Method (task_timing v78)
+Three lists of the first scene of the Beetle Adventure Racing (J) intro (bar_s1716, s1727, s1772). The RDP works through the finished list alone, the CPU does one data fill a round, the game's VI and AI. Meanwhile the RSP is (a) halted, (b) in an empty loop (no transfer), (c) replaying the task's own SP DMA transfers (the table of task_timing v22, repeated), (d) running the task itself. `_nodraw` = the list with its triangles and rectangles turned into No_Op.
+
+v77 stopped on the console (see "A finding about halting the RSP" below). v78 lets the RSP end by itself on a signal; all 144 runs completed.
+
+### Result (RDP clocks lost per fill, s1716 / s1727 / s1772)
+
+| fill | RSP halted | empty loop | transfers replayed |
+|---|---|---|---|
+| same row | 7.76 / 7.62 / 8.26 | 7.77 / 7.64 / 8.25 | 9.66 / 9.92 / (8.93) |
+| same row, uneven intervals | 7.25 / 7.67 / 7.89 | 7.31 / 7.74 / 7.96 | 9.38 / 9.72 / (9.22) |
+| another row | 12.85 / 12.91 / 13.32 | 12.89 / 12.91 / 13.31 | 15.57 / 15.95 / (14.54) |
+| no drawing, same row | 7.01 / 5.89 / 6.78 | 7.03 / 5.90 / 6.81 | 9.25 / 8.23 / 8.96 |
+| no drawing, another row | 11.47 / 10.48 / 11.46 | 11.52 / 10.67 / 11.44 | 15.40 / 14.21 / 14.83 |
+
+( ) = rows in which the replay ends before the RDP does (s1772 with drawing). Beside the task itself: same row 8.28 / 8.30 / 8.70, uneven intervals 7.82 / 8.24 / 8.37.
+
+- **An RSP in an empty loop changes nothing** (differences 0.00 to 0.19). The running RSP as such is not the cause.
+- Beside the replayed transfers a fill costs 1.9 to 2.3 clocks more, and as much more on the lists without drawing (2.2 to 2.3); in another row 2.7 to 3.9 more.
+- Beside the task itself 0.4 to 0.7 more (v37 had 0.47). Less than beside the replay because with the 8 KiB FIFO the RDP waits for commands part of the time the RSP runs.
+- The reading of v69 does not hold: the rows without drawing stay below those with drawing whatever the RSP does.
+
+### Change
+`rdp/timing.cpp`: the condition of the extra is now "an SP DMA is in flight" (`rsp.dma.busy.any()`) instead of "the RSP is not halted". `rdp/rdp.hpp`: `cpuTask = 0.35` replaced by `cpuBesideDma = 8.3`.
+
+The value is the average of what each row and list asks for so that the difference from the row with the RSP halted matches the console (7.0 to 9.8 for fills in the same row).
+
+| difference from the row with the RSP halted (same row, clocks) | console | 0064 | 0065 |
+|---|---|---|---|
+| empty loop | 0.0 | +0.5 | 0.0 |
+| transfers replayed (s1716 / s1727) | +1.9 / +2.3 | +1.0 / +1.1 | +2.1 / +2.3 |
+| transfers replayed, no drawing | +2.2 to +2.3 | +0.9 | +2.0 to +2.1 |
+| the task itself | +0.4 to +0.7 | +0.5 | +0.4 to +0.7 |
+
+Residual: the replay without drawing, fills in another row (console 14.2 to 15.4, 0065 13.3 to 13.5).
+
+### Games
+
+| item | console | 0064 | 0065 |
+|---|---|---|---|
+| BAR intro unmodified, frames | 2165 | 2137 | 2134 |
+| BAR with the logger, scenes 1 / 2 | 231 / 325 | 230 / 323 | 231 / 322 |
+| BAR scene 1 busy / dp | - | -0.6% / -1.1% | -0.4% / -0.8% |
+| BAR scene 2 busy / dp | - | +2.1% / +0.9% | +1.9% / +0.8% |
+| DK64 frames of 2 / 3 / 4 and more VI | 9 / 390 / 25 | 8 / 375 / 42 | 8 / 378 / 38 |
+| DK64 dp / rsp | - | -0.5% / +0.7% | +0.4% / +1.1% |
+| MGC "@" | - | -6 VI | +5 VI |
+
+The games hardly change. The patch corrects the condition to what was measured; the missing frames (BAR scenes 2 to 4 and 6) have another cause.
+
+### Limits
+Measured with data fills and the VI on only. Instruction fills, write-backs and the VI off use the same value (to be measured by task_timing v79).
+
+### A finding about halting the RSP (task_timing v77 and v78)
+In v77 the CPU halted the RSP inside its empty loop through SP_STATUS. In the run after the sixth such halt the task ended 336 ticks after its start without output. The halt test of v78 (the RSP halted by the CPU 96 times inside the empty loop `bnez` / `addiu`, another program put at IMEM 0, restart from SP_PC = 0):
+
+| SP_PC at the halt | times | after the restart |
+|---|---|---|
+| the branch (0x050) | 64 | the new program runs from its start |
+| the delay slot (0x054) | 32 | the first new instruction runs, then the old branch target (all 32 times) |
+
+**On the console an RSP halted between a taken branch and its delay slot keeps the branch even when SP_PC is rewritten.** ares drops the branch on a write to SP_PC (`branch.setPc` in `rsp/io.cpp`) and does not reproduce it (the same test: 96 clean starts). Not changed in this series (independent of timing). The test ROM avoids it by letting the RSP break by itself on a signal.
+
+Output: `rdp_timing/replay_v36/fills_v77_partial.txt`, `fills_v78.txt` (console / 0064 / 0065), `games_0065.txt`, `fills_v79_model_0065.txt`.
+
+## Patch 0066: the extra of a transfer that meets an SP DMA does not grow with the VI (task_timing v79)
+
+### Purpose
+Patch 0065 rested on data fills with the games' VI only. Measured here: instruction fills, stores (fill + write-back) and the VI off.
+
+### Method
+The three lists and the two conditions of task_timing v78 (the RSP halted / the task's SP DMA transfers replayed), with the VI off and with the game's VI and AI. All 156 runs completed.
+
+### Result (beside the replay minus beside the halted RSP, clocks a transfer, bar_s1716 / bar_s1727)
+
+| transfer | console | 0065 | 0066 |
+|---|---|---|---|
+| VI off, data fill, same row | 1.77 / 2.13 | 1.35 / 1.48 | 1.78 / 1.90 |
+| VI off, data fill, another row | 2.54 / 2.64 | 1.75 / 1.86 | 2.18 / 2.28 |
+| VI off, instruction fill | 1.66 / 2.06 | 1.36 / 1.59 | 1.84 / 2.04 |
+| VI off, store | 4.42 / 4.34 | 3.61 / 3.43 | 4.56 / 4.35 |
+| VI off, no drawing, data fill | 1.87 / 2.00 | 1.16 / 1.12 | 1.58 / 1.59 |
+| games' VI, data fill | 2.00 / 2.31 | 2.08 / 2.34 | 2.12 / 2.37 |
+| games' VI, instruction fill | 2.31 / 2.22 | 2.23 / 2.34 | 2.27 / 2.35 |
+| games' VI, store | 5.56 / 4.74 | 5.81 / 4.92 | 5.94 / 4.99 |
+
+- Instruction fills and stores agree with the value found for data fills (games' VI).
+- With the VI off the console has nearly what it has with the games' VI (data fills 1.8 / 2.1 against 2.0 / 2.3). 0065 multiplied the extra by the VI scale (about 1.4), so it was 0.3 to 0.9 short with the VI off.
+
+### Change
+`rdp/timing.cpp`: the extra is added outside the VI scale. `rdp/rdp.hpp`: `cpuBesideDma` 8.3 -> 11.5 (= 8.3 x the scale of the games' VI). Nothing changes with the games' VI.
+
+Residual: lists without drawing (0.3 to 0.4 short with the VI off, 1.2 to 1.9 short for fills in another row with the games' VI), VI off in another row (0.4 short).
+
+### Games
+
+| item | console | 0065 | 0066 |
+|---|---|---|---|
+| BAR intro unmodified, frames | 2165 | 2134 | 2134 |
+| BAR with the logger, scenes 1 / 2 | 231 / 325 | 231 / 322 | 229 / 322 |
+| DK64 frames of 2 / 3 / 4 and more VI | 9 / 390 / 25 | 8 / 378 / 38 | 8 / 374 / 42 |
+| DK64 dp / rsp | - | +0.4% / +1.1% | +0.5% / +1.4% |
+| MGC "@" | - | +5 VI | +10 VI |
+
+DK64 and MGC use another VI mode than BAR, so the extra grows a little there and the RDP takes 0.1% longer. The frame counts are in effect unchanged.
+
+Output: `rdp_timing/replay_v36/fills_v79.txt`, `diff_v79.txt` (console / 0065 / 0066), `games_0066.txt`.
+
+### The next measurement (task_timing v80)
+The lists without drawing of v78 and v79 (triangles and rectangles turned into No_Op) take 16 to 20% longer on the console than in the model (bar_s1716, games' VI: 142746 against 119258 ticks), the same 20000 to 25000 ticks whatever the weight of the list. In the model three quarters of that time are texture loads (120 to 130 a list, 560 to 690 ticks each), about 17% of a light frame. v80 measures loads, syncs, the other commands and No_Op words separately. The model's prediction: `rdp_timing/replay_v36/kinds_v80_model.txt`.
+
+v80 stopped in its fourth condition on the console (`hw/task_timing_v80_ntsc_001.txt`). With every Sync_Load / Sync_Pipe / Sync_Tile taken out of a list that draws, the RDP fetches the list to its end and never raises the DP interrupt (DPC_STATUS 060 = pipe busy and command busy). ares completes the same list. Values up to there (bar_s1716, VI off, ticks, console / model): the list as it is 470746 / 473503, without loads 387736 / 393069, without drawing 125118 / 105228. The 122 loads take 83010 / 80434 beside the drawing: the loads are about right. The 20000 ticks the model lacks are in the syncs (307) or in the other commands (1509 words, 778 of them Set_Other_Modes). v81 keeps the syncs and measures the other commands kind by kind (`kinds_v81_model.txt`).
+
+### Result of task_timing v81 (220 runs completed, `hw/task_timing_v81_ntsc_001.txt`)
+- The rows that keep nothing but Set_Other_Modes, Set_Combine, Set_Tile, Set_Tile_Size or Set_Texture_Image take what the row with the syncs alone takes (within 60 ticks). These commands cost what a No_Op costs, as in the model.
+- A sync costs 16 to 22 ticks (model 29).
+- **A list of nothing but No_Op words and the Sync_Full: console 19553 + 2.004 x words ticks (VI off, five lists within 13 ticks of the line), 22654 + 2.228 x words with the games' VI. The model has 132 + 1.93 x words.** (The constant 19500 ticks turned out to be the screen clear left in the first 30 words; see the section on patch 0067.)
+- In the console traces of v71 (the times at which DPC_CURRENT changes) the DP interrupt also comes 17000 to 24000 ticks after the pointer reached the end of the list (at once in the model). The time is at the end of the list.
+- The console data of v74 on the other hand has the ten fill rectangles of a list at 58800 ticks where the model has 81300 (games' VI): 22500 too long. Large triangles (-1.3%) and small triangles (+5000 ticks) are about right.
+- The two together read as "the model has no time at the end of a list and carries it in the fill rectangles instead", but that is **not established** (see "Result of task_timing v82 and a correction" below).
+
+Output: `rdp_timing/replay_v36/kinds_v81.txt`, `kinds_v82_model.txt`. task_timing v82 measures whether the time belongs to the Sync_Full itself and whether it holds up the commands that follow.
+
+### Result of task_timing v82 and a correction (`hw/task_timing_v82_ntsc_001.txt`, stopped in its ninth condition)
+- A second Sync_Full at word 0, 1 or 16 of a list of No_Op words: one DP interrupt, at the time of the list without it (36059 ticks). At word 256 the interrupt comes after about 20000 ticks (512 + 19500), the RDP fetches 30 words more and stands; it did not go on within 4 s. A Sync_Full inside a list cannot be used on the console.
+- bar_s1716, VI off (ticks): the list 470912, large triangles only 379695, small triangles only 165246, rectangles only 176135, no drawing 125157, No_Op words only 36058.
+- **Correction**: "the fill rectangles are 22500 too long in the model" above assumes that the row with the rectangles only and the row without drawing both carry the same 19500 ticks. The model's fill times come from the span tables rdp_timing measured, and the two clears agree with the console trace of v71 (19265 / 19367 against 19230 / 19442 ticks). The eight rectangles that end the list are 32700 ticks in the model (`ARES_CMD_LOG=2`). If a list that ends in fill rectangles does not carry the 19500 ticks, the console's eight are 31800 ticks and agree with the model. That reading also fits rdp_timing's 93 clocks for an empty list.
+- The two readings predict the same for every row measured so far. task_timing v83 tells them apart: the closing rectangles moved to the head of the list (`_head`) against the same where they are (`_tail`), and short lists of our own (0 to 8240 No_Op words + Sync_Full).
+
+## Patch 0067: transfers beside loads and state commands fitted again, and the "time at the end of a list" explained (task_timing v83)
+
+### Conclusion
+- **The console spends no time at the end of a list that the model lacks.** The "constant 19500 ticks a list" found in v81 came from the way the test ROM measured.
+- A frozen RDP takes the first 30 words of a list into its command buffer as they are handed over. The test ROM (the `_nodraw` and similar rows from v72 on) rewrote the list in RDRAM into No_Op words after the task had handed it over, so on the console the first 30 words ran as written. Word 27 of the BAR lists is the clear of the depth buffer (19230 to 19442 ticks): the constant.
+- The model's fill rectangle times (the tables measured by rdp_timing) are right. "The rectangles are 22500 ticks too long" was wrong, as the correction in the v82 section suspected.
+
+### Evidence (task_timing v83, 84 runs completed)
+| measurement | console | model |
+|---|---|---|
+| a list of our own (n No_Op words + Sync_Full, n = 0 to 8240) | 52 + 2.0 x n ticks (however it is started) | 67 to 76 + 1.93 x n |
+| the game's list with everything turned into No_Op | 19542 + 2.004 x n | 118 + 1.93 x n |
+| the two clears only (bar_s1716, VI off) | 55354 | 54717 |
+| the two clears + the closing rectangles where they are | 88025 | 87832 |
+| the two clears + the closing rectangles moved to the head | 88072 | 87807 |
+
+The closing rectangles take the same time wherever they stand, and the model agrees. A list of our own has no constant.
+
+### Added to the harness (`ARES_PREFETCH=1`)
+The first 30 words of a list handed over to a frozen RDP run as they were when handed over. No game rewrites a list it has handed over, so this is not in the core. With it the model agrees with the console on every row of v74 and v81 to v83 (lists without drawing: 124428 / 163478 / 119858 against 125121 / 163598 / 120838 ticks), including v74's rows with the large or the small triangles only (the depth buffer is cleared now).
+
+### Change (patch 0067)
+The rows "without drawing" of v72 and v73 really had 85% of their fills beside loads and state commands and 15% beside the screen clear. Patches 0059 and 0060 fitted them as if all were beside loads and state commands, so their values were too high. Fitted again with `ARES_PREFETCH` on.
+
+| constant (`rdp/rdp.hpp`) | 0066 | 0067 |
+|---|---|---|
+| `cpuIdle` (data / instruction) | 2.1 / 2.1 | 1.55 / 1.45 |
+| `cpuIdleVi` | 10.6 / 5.6 | 11.4 / 5.1 |
+| `cpuOtherRowIdle` | 3.9 / 4.6 | 3.8 / 4.8 |
+| `cpuWriteBackIdle` | 0.7 | -0.6 |
+
+Console / model (clocks a transfer, three lists):
+
+| row | console | 0067 | 0066 |
+|---|---|---|---|
+| data fill, VI off | 2.34 / 2.28 / 1.72 | 2.24 / 2.17 / 1.90 | 2.69 / 2.63 / 2.41 |
+| data fill, another row | 6.32 / 6.11 / 5.44 | 6.14 / 6.06 / 5.73 | 6.67 / 6.59 / 6.33 |
+| data fill, the game's VI | 5.96 / 6.67 / 5.93 | 6.24 / 6.19 / 6.05 | 6.45 / 6.41 / 6.28 |
+| instruction fill, VI off | 2.37 / 2.20 / 1.74 | 2.24 / 2.16 / 1.87 | 2.77 / 2.71 / 2.47 |
+| instruction fill, the game's VI | 4.50 / 4.14 / 3.87 | 4.36 / 4.24 / 3.91 | 5.04 / 4.94 / 4.67 |
+| store, VI off | 7.49 / 7.07 / 6.92 | 7.28 / 7.23 / 7.02 | 8.88 / 8.86 / 8.81 |
+
+### Games
+| item | console | 0066 | 0067 |
+|---|---|---|---|
+| BAR intro unmodified, frames | 2165 | 2134 | 2134 |
+| BAR with the logger, scenes 1 / 2 | 231 / 325 | 229 / 322 | 230 / 323 |
+| DK64 frames of 2 / 3 / 4 and more VI | 9 / 391 / 25 | 8 / 374 / 42 | 4 / 382 / 39 |
+| DK64 dp / rsp | - | +0.5% / +1.4% | +0.3% / +0.6% |
+| MGC "@" | - | +10 VI | +8 VI |
+
+The games hardly change.
+
+### Findings about the console's RDP (task_timing v80 to v83)
+- A frozen RDP still takes the first 30 words (240 bytes) of a list handed to it (DPC_CURRENT = DPC_START + 0xF0).
+- An empty list (a Sync_Full alone) takes 52 to 83 ticks; a No_Op word 2.0 ticks (2.23 with the games' VI).
+- A list that draws, with every Sync_Load / Sync_Pipe / Sync_Tile taken out, never raises the DP interrupt (pipe busy stays set).
+- With a Sync_Full inside a list (beyond its first 30 words) the RDP raises the interrupt, fetches 30 words more and stands.
+- Set_Other_Modes, Set_Combine, Set_Tile, Set_Tile_Size and Set_Texture_Image cost what a No_Op costs. A sync costs 16 to 22 ticks in a list without drawing (model 29).
+
+### How the correction went
+"The model lacks a constant 19500 ticks a list" in the v81 section, and "the fill rectangles are too long in the model" that followed from it, were wrong. The v82 section marked them as not established; v83 settled it as above. The console values of the `_nodraw` rows of v72 to v79 include one screen clear.
+
+Output: `rdp_timing/replay_v36/kinds_v83.txt`, `nodraw_v72_0067.txt`, `nodraw_v73_0067.txt`, `games_0067.txt`.
+
+### Result of task_timing v84 (`hw/task_timing_v84_ntsc_001.txt`, 190 of 240 runs)
+- The console stopped in `bar_h2414 q_game_rect_i32`. No timeout is on record (the ROM saves after every condition) and the cause is not known. The model completes the same condition, and nothing overwrites the code of the instruction fills (megabyte 4) there. All rows with the VI off, and with the games' VI all of bar_s1716 and most of bar_h2414, are in.
+- **Patch 0067 checked**: on the rows without drawing (VI off, a ROM other than v72 and v73, three lists) model - console is -0.06 clocks for data fills, -0.10 in another row, -0.08 for instruction fills.
+- Without a load every row is within 2% of the model (the rows with the small triangles only +0.7 to +3.5%).
+- By kind (regression, VI off, 15 rows, console - model, clocks):
+
+| transfer | loads, state | large triangles | small triangles | fill rectangles | texture rectangles |
+|---|---|---|---|---|---|
+| data fill, same row | -0.24 | -0.16 | +2.21 | +1.65 | -5.28 |
+| data fill, another row | -0.23 | -0.37 | +2.31 | +2.00 | -4.99 |
+| instruction fill | -0.04 | +0.18 | +1.39 | +0.69 | -4.86 |
+
+The model charges one value beside any triangle or rectangle (patch 0062). The console has more beside small triangles and fill rectangles and much less beside texture rectangles. On bar_h2414 (scene 2), which has many texture rectangles, the model is 0.3 to 0.9 high on the rows of the whole list - the direction of the model's RDP being long in scene 2 of BAR (busy +2.0%).
+
+These are regression values: even a row with one kind kept spent 25 to 75% of its time beside loads, state commands and the first screen clear. Not put into the model; task_timing v85 measures each kind directly (30 No_Op words before the list, so that the filter reaches the first clear as well, and the loads taken out).
+
+Output: `rdp_timing/replay_v36/fills_v84.txt`, `fit_v84.txt`, `fills_v84_model_0067.txt`.
+
+## Patch 0068: what a transfer costs, by the kind of drawing (task_timing v84 and v85)
+
+### Purpose
+Patch 0062 charged a CPU cache line transfer beside any triangle or rectangle the same. Measured again by kind.
+
+### Measurements
+- **task_timing v84** (all 240 runs on the second go; the first stopped after 190 and that did not repeat): three lists of the BAR intro with one kind of drawing kept (large triangles, small triangles, rectangles, none) x transfer (data fill in the same row / in another row, instruction fill) x VI off / the games' VI. Console - model of every row, regressed on the share of the row's time beside each kind.
+- **task_timing v85** (288 runs completed): the kinds directly. 30 sync commands before the list (they fill the 30 words a frozen RDP holds), so the first screen clear goes too; loads taken out; fill and texture rectangles in rows of their own.
+
+### Results
+Regression of v84 (console - model 0067, clocks):
+
+| transfer | loads, state | large triangles | small triangles | fill rectangles | texture rectangles |
+|---|---|---|---|---|---|
+| data fill, VI off | -0.21 | -0.15 | +2.24 | +1.51 | -5.16 |
+| data fill, another row, VI off | -0.21 | -0.38 | +2.43 | +1.93 | -5.02 |
+| instruction fill, VI off | -0.05 | +0.16 | +1.42 | +0.62 | -4.80 |
+| data fill, games' VI | +0.01 | -0.38 | +1.86 | +1.76 | -5.29 |
+| instruction fill, games' VI | +0.03 | -0.33 | +0.82 | +0.06 | -3.90 |
+
+Direct values of v85 (data fills, clocks, console / model 0067):
+
+| row | VI off | games' VI |
+|---|---|---|
+| texture rectangles only (h2414 / g3395) | 0.80 / 0.88 against 3.99 / 4.35 | 4.77 / 4.70 against 7.18 / 7.38 |
+| fill rectangles only (three lists) | 5.47 / 4.31 / 5.55 against 4.34 / 3.80 / 4.40 | 7.51 / 6.82 / 7.75 against 7.41 / 7.14 / 7.45 |
+| loads only | 0.86 / 0.79 / 0.78 against 1.62 / 1.61 / 1.62 | 6.21 / 5.52 / 4.88 against 5.91 / 5.90 / 5.91 |
+| syncs and state only | 0.46 / 0.55 / 0.57 against 1.73 / 1.68 / 1.76 | 2.65 / 3.51 / 3.51 against 6.06 / 5.99 / 6.06 |
+
+Beside texture rectangles a transfer takes about what it takes beside loads. Regression and direct measurement agree in direction and size.
+
+### Change
+- The record of the command in work carries its kind (a triangle of more than 8 lines, a smaller one, a fill rectangle, a texture rectangle).
+- A texture rectangle counts as "no drawing" for a CPU transfer (the charge of a load or a state command).
+- `cpuKind`: clocks more by kind. Data fills: large triangle -0.3, small triangle +1.3, fill rectangle +1.6. Instruction fills: -0.1 / +0.6 / +0.6. The regression's +2.2 for small triangles put the rows 0.6 to 1.0 too low when applied to the command in work; 1.3 gives them.
+- `cpuIdle` 1.55 / 1.45 -> 1.3 / 1.3, `cpuIdleVi` 11.4 / 5.1 -> 12.0 / 5.5 (with fill rectangles dearer, the screen clear in the rows "without drawing" takes more of their loss).
+
+### rms of model - console (rows with a transfer, clocks)
+| data | 0067 | 0068 |
+|---|---|---|
+| v84 (90 rows, used for the fit) | 0.57 | 0.32 |
+| v85, rows with fill rectangles, texture rectangles, loads, whole lists (48 rows, the check) | 1.44 | 0.76 |
+| v72 / v73 (24 / 36 rows) | 0.27 / 0.31 | 0.28 / 0.29 |
+
+### Games
+| item | console | 0067 | 0068 |
+|---|---|---|---|
+| BAR intro unmodified, frames | 2165 | 2134 | 2138 |
+| BAR with the logger, scenes 1 / 2 | 231 / 325 | 230 / 323 | 230 / 324 |
+| DK64 frames of 2 / 3 / 4 and more VI | 9 / 391 / 25 | 4 / 382 / 39 | 7 / 375 / 43 |
+| DK64 dp / rsp | - | +0.3% / +0.6% | +0.1% / +0.6% |
+| MGC "@" | - | +8 VI | +3 VI |
+
+### Not covered
+- Beside syncs and state commands alone a data fill costs 0.5 clocks with the VI off (model 1.7). In a game's list that is about 5% of the time.
+- The triangles of v85 fail the depth test (no clear before them). In that state a fill beside large triangles costs 1.7 to 1.9 clocks and the triangles take 12 to 28% less time than the model's. Not a game's state; not in the model.
+
+### On the frames BAR lacks
+The existing console data of the in-game logger, scene by scene (model at 0068):
+
+| scene | RSP (go to done) | busy | dp | frame lengths |
+|---|---|---|---|---|
+| 1 (229 frames) | -0.8% | -0.4% | -0.8% | 1 VI: console 33 / model 31 |
+| 2 (322 frames) | +1.7% | +1.9% | +0.8% | 3 VI: 60 / 63 |
+| 3 (the first 138 frames) | +1.5% | +1.5% | +1.4% | 1 VI: 47 / 41 |
+
+In scene 3 dp sits just below one VI (0.975 VI); 1.4% makes 6 of 138 frames take two. The RDP alone is within 1% on the lists of every scene, so the difference is on the RSP's side. task_timing v86 (the tasks run three ways) and logger v7 (console logs of scenes 3 to 6) look into it.
+
+Output: `rdp_timing/replay_v36/fills_v84.txt`, `fit_v84.txt`, `fit_v84_0068.txt`, `fills_v85.txt`, `games_0068.txt`, `bar_tasklog/ares_0068_s3_frames.txt`, `ares_0068_s5_frames.txt`.
+
+## Patch 0069: DPC_CURRENT runs ahead (task_timing v86, in-game logger v7)
+
+### Result of task_timing v86 (72 runs completed)
+Six tasks of the BAR intro (scenes 1 to 4), each run as the game runs it (8 KiB FIFO), with a 1 MiB FIFO (beside the RDP) and with the RDP frozen (the RSP alone, then the RDP alone). No load on the CPU.
+
+| item (the game's VI) | model - console |
+|---|---|
+| the RSP alone | within 0.1% |
+| the RDP alone | s1716 +0.9%, g2760 +0.6%, h2695 +0.1%, g3395 -0.6%, h2414 -0.8%, h2172 -0.9% |
+| the RSP (1 MiB FIFO, beside the running RDP) | -0.7 to -1.3% (the console's takes 1600 to 4200 ticks longer than alone; the model's the same) |
+| the RSP (8 KiB FIFO, as in the game) | +0.3 to +1.3% |
+
+- With the 8 KiB FIFO the RSP looks at DPC_CURRENT and waits for the RDP before it rewinds its output buffer. That wait was long in the model.
+- The console's RDP takes commands in ahead of its work: 30 words even when frozen (v83), and the pointer moves ten words at a time while it works (v56 to v71). The model's DPC_CURRENT was the end of the command in work.
+
+### Change
+`rdp/io.cpp`: DPC_CURRENT is 200 bytes (25 words) beyond the end of the command in work (on into the range of a new DPC_START). `rdp/rdp.hpp`: `Timing::FetchAhead`, and `segment` in the range record.
+
+| RSP time (8 KiB FIFO, the game's VI, model - console) | s1716 | h2172 | h2414 | h2695 | g2760 | g3395 |
+|---|---|---|---|---|---|---|
+| 0068 | +1.0% | +0.6% | +1.3% | +1.2% | +1.2% | +0.3% |
+| 0069 | +1.0% | -0.2% | +0.5% | +0.9% | +1.2% | +0.1% |
+
+The two that do not move (s1716, g2760) are tasks of mostly small triangles whose RDP alone is long in the model (table above): the triangles' own time, not the buffer. task_timing v87 measures it.
+
+Not covered: the RSP slows down by 0.5 to 1.3% beside the running RDP (not in the model).
+
+### Result of the in-game logger v7 (console logs of scenes 3 to 6)
+`hw/bar_tasklog7_s3_hw_001.srm`, `hw/bar_tasklog7_s5_hw_001.srm`. ROM with the logger on both sides, the same number of VI of each scene (model at 0069).
+
+| scene | frames console / model | RSP | busy | dp | one-VI frames |
+|---|---|---|---|---|---|
+| 1 | 228 / 228 | -1.0% | -0.7% | -1.0% | 32 / 30 |
+| 2 | 323 / 322 | +1.0% | +1.1% | +0.6% | - |
+| 3 | 400 / 397 | +0.9% | +1.0% | +0.9% | 95 / 88 |
+| 4 | 357 / 354 | +0.3% | +0.3% | +0.0% | 21 / 19 |
+| 5 | 340 / 343 | -0.0% | +0.1% | -0.4% | 22 / 23 |
+| 6 (up to 704 VI) | 338 / 336 | +1.5% | +1.5% | +1.5% | 2 / 0 |
+
+At 0068 the RSP of scene 2 was +1.8% and that of scene 3 +1.4%.
+
+- With the logger in the ROM model and console differ by 0 to 3 frames a scene, less than the unmodified ROM does against the video (scene 3: 409 against 400). The logger costs the console 9 frames in scene 3 and 10 in scene 4, the model 1 to 3. Where frames end near a VI boundary, the logger's own time on the CPU may be what differs.
+- The largest differences left: scene 6 (RSP and dp +1.5%) and scene 3 (+0.9%).
+
+### Games
+| item | console | 0068 | 0069 |
+|---|---|---|---|
+| BAR intro unmodified, frames | 2165 | 2138 | 2135 |
+| BAR with the logger, busy in scene 2 | - | +2.0% | +1.2% |
+| DK64 frames of 2 / 3 / 4 and more VI | 9 / 391 / 25 | 7 / 375 / 43 | 5 / 382 / 38 |
+| DK64 dp / rsp | - | +0.1% / +0.6% | +0.1% / +0.8% |
+| MGC "@" | - | +3 VI | +4 VI |
+
+Output: `rdp_timing/replay_v36/tasks_v86.txt` (0068), `tasks_v86_0069.txt`, `bar_scenes_0069.txt`, `games_0069.txt`, `bar_tasklog/ares_0069_s3_frames.txt`, `ares_0069_s5_frames.txt`.
+
+## task_timing v87: the time of triangles by height class (no model change)
+
+### Measurement
+The RDP alone, no load on the CPU. Four lists (scenes 1 to 4) with the rectangles taken out and the triangles of one height class kept (96 runs, all completed, `hw/task_timing_v87_ntsc_001.txt`). Time of a class = (its row - the row without triangles) / count.
+
+RDP clocks a triangle (VI off; console / model 0069 / difference):
+
+| class | bar_s1716 | bar_h2414 | bar_g2760 | bar_g3395 |
+|---|---|---|---|---|
+| up to 2 lines | 121.2 / 131.2 / +10.0 | 170.1 / 173.3 / +3.2 | 125.3 / 137.7 / +12.4 | 71.7 / 124.4 / +52.7 |
+| 3 to 4 | 185.7 / 237.2 / +51.5 | 273.6 / 302.9 / +29.3 | 210.2 / 247.9 / +37.7 | 171.6 / 232.4 / +60.8 |
+| 5 to 8 | 347.8 / 396.4 / +48.5 | 520.2 / 550.0 / +29.7 | 352.8 / 394.1 / +41.3 | 366.5 / 421.1 / +54.7 |
+| 9 to 16 | 781.6 / 845.4 / +63.9 | 986.6 / 1011.2 / +24.6 | 913.2 / 951.0 / +37.8 | 516.9 / 633.6 / +116.6 |
+| 17 and more | 6223 / 6190 / -34 | 4041 / 3956 / -85 | 13292 / 13428 / +136 | 11086 / 10695 / -391 |
+| sum of the classes | +2.0% | +0.5% | +2.9% | +4.3% |
+| no triangles | -0.6% | -0.6% | -0.5% | -0.8% |
+
+The same pattern with the game's VI (sums +2.6 / +1.2 / +2.9 / +3.8%). Full table: `rdp_timing/replay_v36/classes_v87.txt` (`tools/tt87classes.py`).
+
+### Findings
+1. **The model has a triangle of up to 16 lines 25 to 60 clocks too long.** Those of 17 lines and more are within 3.5%.
+2. **The agreement of whole lists includes cancellation.** task_timing v84 (console run 002, model 0068) by kind: small triangles (up to 8 lines) +13.0 / +10.3 / +3.4% (g3395 / s1716 / h2414), large triangles -1.9 / -0.2 / -0.7%, rectangles -2.3 / +0.4 / -2.6%. Correcting the small triangles alone would make whole lists too short; the shortfall of the large triangles and rectangles has to be corrected with it.
+3. **Rows by kind are a valid measurement.** On the console the sum of the kinds (plus the row without drawing) differs from the whole list by -108 ticks (g3395) and -30 ticks (s1716) in v84: split in three kinds by size, the parts add up. (Added with v88: split finer, by mode and height, they do not; alone, the triangles meet another depth buffer than in the game. See the next section.) h2414: +4460 ticks (interaction through the depth test; the model has +8290).
+4. **The difference follows the render mode.** The model's triangle log (`ARES_TRI_LOG=1`, added to the harness) gives the modes of each class. BAR's triangles are 2-cycle in three modes: a = IMAGE_READ + Z_UPDATE, b = IMAGE_READ only, c = Z_UPDATE only (all with Z_COMPARE). h2414, with the small difference, is mostly a; g3395, with the large one, mostly b and c. A least-squares fit of one constant a mode over the 16 points of up to 16 lines gives a -8, b +56, c +57 clocks (21 clocks a triangle left). With terms per span and per pixel the solution changes a lot; 16 points do not settle it (`rdp_timing/replay_v36/modes_v87.txt`, `tools/tt87tri.py`).
+
+No regression value went into the model. task_timing v88 measures by mode and class directly.
+
+### task_timing v88
+The filter follows the Set_Other_Modes of the list (mode a / b / c / other) and keeps the triangles of one mode and one class (36 rows x 4 lists x 2 runs = 288 runs). A row with every triangle (`_tri`) checks the sum of the parts. Analysis: `tools/tt88modes.py` (with the model's triangle log also the spans and pixels of each cell and a fit by mode of "a triangle + a span").
+
+## task_timing v88: the time of triangles by mode and height class (no model change)
+
+### Measurement
+The RDP alone, no load on the CPU. Rows with the triangles of one mode and one height class kept (288 runs, all completed, `hw/task_timing_v88_ntsc_001.txt`). Full table: `rdp_timing/replay_v36/modes_v88.txt` (`tools/tt88modes.py`).
+
+Model 0069 - console, RDP clocks a triangle (VI off; count in brackets):
+
+| mode, class | bar_s1716 | bar_h2414 | bar_g2760 | bar_g3395 |
+|---|---|---|---|---|
+| a (IMAGE_READ + Z_UPDATE) up to 2 | -3.1 (31) | -7.7 (61) | -6.5 (50) | - |
+| a 3 to 4 | +86.0 (2) | +21.3 (36) | +33.1 (19) | - |
+| a 5 to 8 | +54.6 (18) | +8.2 (69) | +2.6 (15) | +53.0 (2) |
+| a 9 to 16 | +19.4 (12) | -24.3 (107) | +55.7 (2) | +39.3 (2) |
+| a 17 and more | -34.9 (50, -0.5%) | -119.3 (64, -2.9%) | -41.3 (25, -0.4%) | -479.6 (15, -3.6%) |
+| b (IMAGE_READ only) up to 2 | -7.2 (11) | +33.1 (14) | +12.0 (18) | +25.6 (19) |
+| b 3 to 4 | +0.7 (30) | +33.9 (19) | +2.2 (35) | +3.1 (31) |
+| b 5 to 8 | -8.1 (43) | +25.7 (29) | +15.1 (45) | +6.2 (62) |
+| b 9 to 16 | +5.3 (4) | +21.4 (60) | -9.3 (5) | +24.5 (10) |
+| c (Z_UPDATE only) up to 2 | +42.9 (14) | +94.4 (5) | +44.7 (26) | +57.2 (58) |
+| c 3 to 4 | +58.9 (29) | +56.3 (10) | +59.0 (34) | +68.8 (64) |
+| c 5 to 8 | +54.4 (36) | +53.5 (27) | +64.6 (38) | +59.9 (66) |
+| c 9 to 16 | +170.5 (4) | +59.8 (55) | +150.7 (2) | +152.0 (15) |
+| c, mean up to 16 lines | +59.6 | +59.5 | +59.2 | +68.7 |
+
+### Findings
+1. **A triangle of mode c (no IMAGE_READ), drawn alone, is 59 to 69 clocks shorter on the console than in the model.** The four lists agree, and so does the game's VI (+68: the VI factor). It hardly depends on the spans (a fit of "a triangle + a span" gives +58.0 and +0.5). This is most of v87's difference.
+2. Mode a has little systematic difference (-9 a triangle). Its triangles of 17 lines and more are 2.9 to 3.6% short in the model for bar_h2414 and bar_g3395.
+3. **The rows with one cell alone are not the game's state.** The share of pixels passing the depth test in the model's triangle log (`rdp_timing/replay_v36/context_v88_model.txt`, `tools/tt88context.py`):
+   - mode b alone: 0 (decals on what mode c draws; against the cleared depth buffer they fail). In the game about 0.9. The agreement of the b cells (+11) is that of failing b triangles; passing ones were not measured.
+   - part of mode a (the small triangles at the end of the list): 0.97 to 1.00 alone, 0.3 to 0.6 in the game.
+4. **The sum of the parts does not differ from the whole as the model says.** (Row with every triangle) - (sum of the cells), console / model: bar_s1716 +4340 / +4381 ticks, bar_h2414 -10920 / -14104, bar_g2760 +4252 / -414, bar_g3395 +9544 / +5693. In three lists the console has the triangles together 3200 to 4700 ticks longer than the model's account.
+5. **In the row with every triangle (close to the game) the model is right**: model - console +1.1 / -0.8 / +1.2 / +0.9% (VI off), +2.1 / +0.2 / +1.1 / +0.9% (game's VI). With the correction for mode c alone (-60 clocks) it would be -0.2 / -1.8 / -0.2 / -3.1%: worse in two lists. The excess of mode c is cancelled by the shortfall of the large mode a triangles (2) and by the shortfall of the triangles drawn together (4).
+
+The value for mode c is a direct measurement, but it does not enter the model before the cause of (4) is known (the time of passing mode b triangles, of failing spans, or an effect of the rows with one cell alone).
+
+### task_timing v89
+The game's list as it is, with the first n drawing commands (triangles and rectangles) kept and the later ones No_Op (n = 0, 16, 32, ...; every other command in place). The difference of two rows = the time of 16 drawing commands with the depth buffer and the neighbours they have in the game. The modes come in runs in each list (bar_s1716: a57 b2 a1 c83 b88 a55), so most steps hold one mode. 116 rows x 2 runs = 232 runs, VI off. Two runs of a row differ by 52 ticks (median, v88); the excess of 16 mode c triangles (about 720 ticks) is well above that. Analysis: `tools/tt89prefix.py`.
+
+## task_timing v89: the time of drawing commands in their place in the list (a candidate correction; no model change at this point; adopted as patch 0074)
+
+### Measurement
+The game's list as it is, cut after the first n drawing commands (n = 0, 16, 32, ...). The difference of two rows = the time of 16 drawing commands with the depth buffer and the neighbours they have in the game (232 runs, all completed, `hw/task_timing_v89_ntsc_001.txt`). Table of the steps: `rdp_timing/replay_v36/prefix_v89.txt` (`tools/tt89prefix.py`).
+
+Sums of the steps that hold one kind (four lists, model 0069 - console):
+
+| step holds | commands | difference | a command |
+|---|---|---|---|
+| mode a (IMAGE_READ + Z_UPDATE), passing | 256 | -2.8% | -40 clocks |
+| mode a, most pixels failing | 160 | +1.7% | +21 |
+| mode b (IMAGE_READ only), passing | 320 | +8.5% | +36.5 |
+| mode b, failing | 32 | +0.4% | +1 |
+| mode c (Z_UPDATE only), passing | 336 | +10.6% | +31.7 |
+| mode c, failing | 48 | +1.7% | +2 |
+| texture rectangles (2-cycle, blended, 3 rows of 275 pixels) | 144 | -4.1% | -53 |
+| fill rectangles | 16 | +1.3% | - |
+
+Whole lists: +0.6 / -1.0 / +0.7 / -0.4% (s1716 / h2414 / g2760 / g3395).
+
+### Findings
+1. **In the list the excess of mode c is about 32 clocks.** Half of the 60 clocks of v88 belonged to the rows with one cell alone (a triangle followed by No_Op words is about 28 clocks shorter than one followed by a triangle). It agrees with the -32 of task_timing v56 to v58 (every command timed).
+2. **A passing mode b span is about 6 clocks long in the model.** What agreed in v88 were failing b triangles. At 85 pixels a span: 17 clocks (v88's large b triangles).
+3. **A triangle whose spans all fail is about 36 clocks short in the model** (mode a -40, c -32).
+4. **Texture rectangles are 4% short, passing mode a about 3% short.**
+5. Least squares over the 88 small steps (`rdp_timing/replay_v36/fit_v89.txt`, `tools/tt89fit.py`) give the same values (c +31 to 33 a triangle, b +5.8 a span, wholly failing triangle -36 to -40, texture rectangles -3.9%), and they do not move when terms are added. What is left: 589 -> 312 clocks a step (the measurement itself: about 70).
+
+### The candidate and its checks
+Tried with harness knobs (off by default): `T_CTRI=-31 T_HIDTRI=36 T_BPASS=6 T_BWIDE=0.48 T_TEXSCALE=1.04 T_ASCALE=1.03` (2-cycle mode only). The change to the core: `rdp_timing/replay_v36/candidate_v89_core.diff`.
+
+| check | 0069 | candidate |
+|---|---|---|
+| v89 by kind (a / b / c / tex, passing) | -2.8 / +8.5 / +10.6 / -4.1% | +0.2 / -0.4 / +1.0 / -0.4% |
+| v89 whole lists | +0.6 / -1.0 / +0.7 / -0.4% | +1.0 / -0.4 / +0.4 / -0.3% |
+| v86 RDP alone, six lists (VI off) | -1.53 to +0.67% | -0.39 to +0.99% |
+| v86 RDP alone, six lists (game's VI) | -0.93 to +0.92% | -0.48 to +1.39% |
+| frames of the unmodified BAR intro (console 2165) | 2135 | 2127 |
+| logger scenes 1 to 6, dp | -1.0 / +0.6 / +0.9 / 0.0 / -0.4 / +1.5% | -0.1 / +1.4 / +1.5 / +0.5 / -0.2 / +2.0% |
+| DK64 (frames of 2 / 3 / 4+ VI, console 9 / 391 / 25), MGC "@" | 5 / 382 / 38, +4 | 7 / 377 / 39, +4 |
+
+h2172 and h2695 of v86 are lists v89 does not hold; alone they go from -1.53 to -0.27% and from -0.39 to -0.12%. But **in the game dp gets 0.2 to 0.9% longer in every scene and the BAR intro loses 8 frames.**
+
+### Why it was not adopted
+The model is right for the RDP alone (a list in megabyte 5) and long in the game. v86 on the console, step by step (game's VI, six lists), has the model's excess outside the RDP alone:
+
+- the RDP beside the RSP (1 MiB FIFO - frozen): the model 0 to +5000 ticks more (h2414 +5000, h2695 +2900);
+- the game's FIFO - the 1 MiB FIFO: the console -3256 to -120 ticks (faster), the model 950 to 2600 ticks more.
+
+Up to 0069 the shortfall of the RDP alone cancelled this for the lists of scene 2 (h2172 -1.5%, h2414 -1.0%). And if the place the list is read from (megabyte 5 against megabyte 0 of the game's FIFO) changes the RDP's time, the values by kind - the constants a triangle above all - shift too. The console's own log of the game is independent data and it gets worse, so the candidate stays out. task_timing v90 measures the place.
+
+Left: steps 16 to 32 of bar_s1716 (16 triangles with wide spans failing in part: +6.7% with the candidate too). Thin triangles of one-pixel spans (about 14 clocks a span long).
+
+### task_timing v90
+The 1 MiB FIFO in megabyte 5, in megabyte 4 and in a frame buffer of the game (megabyte 1; the task does not draw into it): the RDP alone and the RSP running beside it. At start-up a test with No_Op lists at six addresses. 96 runs. Analysis: `tools/tt90place.py`.
+
+## task_timing v90: the place the list is read from (no effect; no model change)
+
+### Measurement
+The 1 MiB FIFO in megabyte 5, in megabyte 4 and in a frame buffer of the game (megabyte 1 or 2), and the game's own FIFO (96 runs, all completed, `hw/task_timing_v90_ntsc_001.txt`). Table: `rdp_timing/replay_v36/place_v90.txt` (`tools/tt90place.py`).
+
+### Results
+1. **The place a list is read from does not change the RDP's time.** A list of 8240 No_Op words takes 16495 to 16540 ticks at all six addresses (0x040000 to 0x500000). t_dp of the RDP alone: megabyte 4 - megabyte 5 = -314 to +195 ticks, frame buffer - megabyte 5 = +136 to +284 ticks (0.03 to 0.06%). What was measured in megabyte 5 (the RDP alone since v72, v89's values by kind) stands.
+2. **The model's excess is beside the RSP.** Differences of the RDP's t_dp (ticks; s1716 / h2414 / g2760 / g3395):
+
+| | console | model 0069 |
+|---|---|---|
+| RSP running - alone (1 MiB FIFO), VI off | 25508 / 32476 / 35152 / 25076 | 26154 / 35279 / 35366 / 25554 |
+| the same, game's VI | 35096 / 42578 / 42745 / 32013 | 34750 / 47500 / 42570 / 32767 |
+| game's FIFO - 1 MiB FIFO, VI off | -78 / +1186 / +3155 / +265 | +40 / +12 / +3436 / -18 |
+| the same, game's VI | -3466 / -464 / -2924 / -916 | -652 / +290 / -276 / -443 |
+| game's FIFO - alone, game's VI | 31630 / 42114 / 39821 / 31097 | 34098 / 47790 / 42294 / 32324 |
+
+In the game's condition (its FIFO, its VI) the model has the RSP slow the RDP 7.8 / 13.5 / 6.2 / 3.9% more than the console (0.2 to 0.6% of dp); with the VI off 3.0 / 4.8 / 1.3 / 0.8%. In parts: (a) for bar_h2414 it is too much with the 1 MiB FIFO already (+2800, +4900 ticks with the VI); (b) with the game's VI the console is 460 to 3470 ticks faster on the game's FIFO than on the 1 MiB one, the model hardly.
+3. The RSP beside the RDP (console +1057 to +3805 ticks, model 0) is as in v86: not modelled.
+
+### A reading (not confirmed)
+On the game's FIFO the RSP waits for room, so its transfers come after long pauses; on the 1 MiB FIFO they come one after another. The model's "what a transfer costs the RDP" grows a little with the pause (rdp_timing v52), and the VI raises it alike for every pause. On the console a transfer after a pause may cost less while the VI runs. task_timing v91 replays the task's own transfers with the pauses times 1 to 16 and measures it.
+
+## Patch 0070: no extra for an SP DMA after a pause while the VI reads the picture (task_timing v91)
+
+### Measurement
+Beside the RDP alone on a finished list a microcode replays the task's own SP DMA transfers from a table, the pauses between them times 1 / 2 / 4 / 8 / 16, and counts the transfers it started before the DP interrupt (128 runs, all completed, `hw/task_timing_v91_ntsc_001.txt`; four lists, 82 to 2400 transfers a row). Table: `rdp_timing/replay_v36/replay_v91.txt` (`tools/tt91replay.py`).
+
+Clocks the RDP loses a transfer (console / model 0069, bar_s1716):
+
+| pauses | VI off | game's VI |
+|---|---|---|
+| x 1 | 36.8 / 38.4 | 46.7 / 47.4 |
+| x 4 | 36.0 / 38.6 | 45.6 / 48.4 |
+| x 16 | 32.0 / 35.9 | 39.4 / 45.2 |
+
+### Findings
+1. **With the game's VI a transfer after a pause costs no more.** Since rdp_timing v52 (transfers started by the CPU) the model adds to the first transfer after a pause 0.55 clocks (reads) or 0.3 (writes) per doubling of the pause beyond 38 clocks. A fit of "model without the term x a + the term x b" to the 56 rows gives a = 1.006, b = -0.03. The model with the term is 2.9% high over the rows (up to 14.8% at 16 times the pause), without it 0.5% low.
+2. With the VI off the rows do not decide (a = 0.97, b = 0 and a = 0.94, b = 0.87 leave about the same); the model is 6.8% high over them.
+3. Where the output is written (megabyte 5 or megabyte 0 of the game's FIFO) makes no difference.
+4. By list, the model is 4 to 10% high for bar_h2414 alone (cause not found).
+
+### Change
+`rsp/dma.cpp` `RSP::dmaContention`: the pause term is not added while the VI reads the picture in AA modes 0 / 1 (the mode measured). VI off, vertical blanking, AA modes 2 / 3: as before.
+
+### Checks
+| | 0069 | 0070 |
+|---|---|---|
+| v91 replay, game's VI (model / console; s1716 / h2414 / g2760 / g3395) | 1.026 / 1.075 / 1.016 / 0.988 | 0.989 / 1.042 / 0.980 / 0.958 |
+| v90 real task - RDP alone, game's VI (model - console, ticks) | +2468 / +5675 / +2472 / +1227 | +1708 / +4736 / +1507 / +767 |
+| frames of the unmodified BAR intro (console 2165) | 2135 | 2137 |
+| logger scenes 1 / 2, frames (console 231 / 325) | 229 / 323 | 231 / 323 |
+| logger scenes 3 to 6, dp | +0.9 / 0.0 / -0.4 / +1.5% | +0.8 / -0.1 / -0.4 / +1.2% |
+| DK64 (frames of 2 / 3 / 4+ VI, console 9 / 391 / 25) | 5 / 382 / 38 | 7 / 380 / 38 |
+| MGC "@" | +4 | +4 |
+
+### Tried and left out
+A refit with the transfer's cost times 0.94 and the VI factor `viContendDma` 1.1 -> 1.67 (harness knobs `T_DMASCALE=0.94 T_DMAGAPX=0.87 T_VIXD=1.67`). It brings v91 to 1.005 (VI off) and 1.000 (game's VI), but the MGC "@" frame to -25 VI. Transfers of 1 KiB measured directly (rdp_timing v52: 150 clocks; v53: 300 for a read + a write) agree with the cost as it is; BAR's transfers of 234 bytes on average are not enough to lower it.
+
+### Left
+Beside the real task (the game's FIFO, the game's VI) the RDP is still 770 to 4700 ticks slower in the model than on the console. The replay does not show it, so task_timing v92 compares the progress of the real task (what the RSP has handed over and the RDP fetched over time, and how long the RDP waited for the RSP) on the console and in the model. The candidate by kind of drawing from v89 waits for that.
+
+## Patch 0071: a 2-cycle triangle without depth loses 0.39 of the VI's part (task_timing v92, v88)
+
+### task_timing v92 (80 runs, all completed, `hw/task_timing_v92_ntsc_001.txt`)
+The real task, also with the CPU's polling loop reading DPC_END / DPC_CURRENT. Table: `rdp_timing/replay_v36/progress_v92.txt` (`tools/tt92progress.py`); the progress in detail: `progress_fine_v92.txt` (`tools/tt92fine.py`, from the Q lines).
+
+1. **The real task runs as in the model.** The RDP waited for the RSP 6874 / 9760 / 19144 / 13740 ticks on the console, 6527 / 9506 / 18430 / 13504 in the model (VI off; s1716 / h2414 / g2760 / g3395). What the polling adds to t_dp agrees too (console +4900 to +10000 ticks, model +4400 to +10000).
+2. **With 0070 the RDP beside the real task is within 0.3% of the RDP alone for three lists** (game's VI: +0.26 / +0.73 / +0.25 / +0.09%; VI off: +0.06 / +0.27 / -0.02 / +0.08%).
+3. **The excess of bar_h2414 with the game's VI lies in the first sixteenth of the list.** Model - console of the time the RDP has fetched it: +6598 ticks (VI off: -103). What is drawn there: 25 triangles without depth compare or update (the sky; 16 of them large and write-only).
+
+### The rows of task_timing v88
+v88 has a row with those 25 triangles alone (`_x`), with the VI off and with the game's VI.
+
+| | console | model 0070 |
+|---|---|---|
+| VI off (the triangles' part) | 69468 ticks | 67990 ticks |
+| game's VI | 73060 ticks | 77220 ticks |
+| what the VI adds | 3592 ticks | 9230 ticks |
+
+The model put the whole of the VI's part on every span of a triangle; only fill spans and the spans of blended rectangles without depth (0.37) had less.
+
+### Change
+`rdp/timing.cpp` `RDP::timingSpan`: the spans of a 2-cycle triangle without depth compare or update take `viTriangleNoDepth` = 0.39 of the VI's part (AA modes 0 / 1). For the `_x` row the VI then adds 3640 ticks in the model.
+
+Not for 1-cycle triangles: with the same share Donkey Kong 64's dp goes from +0.3% to -1.7% of the console's (harness knob `T_VITRIND1=0.39`). 1-cycle is not measured.
+
+### Checks
+| | 0070 | 0071 |
+|---|---|---|
+| v86 RDP alone, h2172 / h2414 / h2695, game's VI (VI off: -1.53 / -1.02 / -0.39%) | -0.93 / -0.76 / +0.09% | -1.40 / -1.36 / -0.43% |
+| v86 real task, the same lists, game's VI (VI off: -0.92 / -0.82 / -0.13%) | -0.52 / -0.16 / +0.48% | -0.99 / -0.80 / -0.06% |
+| logger scenes 1 / 2, frames (console 231 / 325) | 231 / 323 | **231 / 325** |
+| logger scene 2, dp | +0.5% | +0.1% |
+| logger scenes 3 to 6, frames against the console | -3 / -3 / +4 / -1 | -2 / -3 / +4 / +1 |
+| logger scenes 3 to 6, dp | +0.8 / -0.1 / -0.4 / +1.2% | +0.4 / -0.1 / -0.6 / +0.7% |
+| frames of the unmodified BAR intro (console 2165) | 2137 | 2143 |
+| DK64 (frames of 2 / 3 / 4+ VI, console 9 / 391 / 25), dp | 7 / 380 / 38, +0.28% | the same |
+| MGC "@" | +4 | +4 |
+
+h2172 and h2695 were not used for the value; their error with the game's VI now equals their error with the VI off. The VI factor is no longer in the way; what is left is the error of the RDP alone, which does not depend on the VI (what the candidate by kind of drawing from v89 is about).
+
+### Left
+- The RDP alone (-0.4 to -1.5% for the lists of scene 2, +0.6 to +0.9% for s1716 / g2760). The candidate from v89 (mode a +3%, mode c -31 clocks, mode b -6 clocks a span, ...) goes the right way; to be evaluated again on top of 0070 and 0071.
+- The RDP beside the real task less the RDP alone (VI off): the model +0.2 to +0.6% high for the lists of scene 2. v91 has the model's loss a transfer 4 to 10% high for bar_h2414. task_timing v93 measures the loss a transfer by what the RDP draws.
+- The RSP beside the RDP (console +1000 to +4100 ticks, model 0).
+
+## Patch 0072: an SP DMA costs the RDP less beside a write-only triangle (task_timing v93)
+
+### Measurement
+Four lists with one kind of drawing kept, the RDP alone and with the task's own transfers replayed beside it (224 runs, all completed, `hw/task_timing_v93_ntsc_001.txt`). Tables: `rdp_timing/replay_v36/kinds_v93.txt` (0071), `kinds_v93_0072.txt` (0072); tool `tools/tt93kinds.py`.
+
+Clocks the RDP loses a transfer, console / model 0071 (by row):
+
+| drawing kept | VI off | game's VI |
+|---|---|---|
+| everything | 0.92 to 0.97 | 0.98 to 1.04 |
+| none | 0.93 to 0.98 | 0.98 to 1.02 |
+| the triangles of mode a / b / c | 0.92 to 0.99 | 0.96 to 1.06 |
+| the rectangles | 0.90 to 0.97 | 0.98 to 1.04 |
+| **the triangles of mode x (no depth; bar_h2414)** | **0.85** | **0.93** |
+
+### Findings
+1. **What a transfer costs hardly depends on what the RDP draws** (as the model assumes): within 6% for every row with the game's VI.
+2. **Except beside a write-only triangle.** While the 25 triangles without depth of bar_h2414 are drawn (16 of them large, 2-cycle, neither IMAGE_READ nor depth) a transfer costs the RDP 19 clocks (VI off) / 33 (game's VI) on the console; the model had 37 / 44.
+3. With the VI off the model is 3 to 8% high throughout (as in v91; in a game that is the vertical blanking only; left as it is).
+
+### Change
+- `rdp/timing.cpp`: the records of the fetch pointer (`Timing::Range`) carry a flag in `kind` for a 2-cycle triangle that uses neither IMAGE_READ nor depth (`KindWriteOnly`); `RDP::timingWriteOnly()`.
+- `rsp/dma.cpp` `RSP::dmaContention`: with such a triangle in work a transfer costs 0.55 of the rule (0.75 while the VI reads the picture): `dmaWriteOnly`, `dmaWriteOnlyVi`.
+
+### Checks
+| | 0071 | 0072 |
+|---|---|---|
+| v93, the mode x row, loss while they are drawn (console 19 / 33 clocks) | 37 / 44 | 22 / 34 |
+| v86 RSP running - RDP alone, VI off, h2172 / h2414 / h2695 (model - console, ticks) | +1844 / +2764 / +1845 | -433 / +636 / -184 |
+| v86 real task - RDP alone, VI off, the same | +5911 / +1265 / +2307 | +4681 / +308 / +1382 |
+| logger scenes 1 / 2, frames (console 231 / 325) | 231 / 325 | 231 / 325 |
+| frames of the unmodified BAR intro (console 2165) | 2143 | 2143 |
+| DK64 (frames of 2 / 3 / 4+ VI, console 9 / 391 / 25), MGC "@" | 7 / 380 / 38, +4 | 7 / 381 / 38, +4 |
+
+h2172 and h2695 were not used for the values; with the RSP running they are now within 450 ticks. The games do not change.
+
+## Series v39 in short (patches 0070 to 0072)
+
+| | series v38 (0069) | series v39 (0072) | console |
+|---|---|---|---|
+| logger scenes 1 / 2, frames | 229 / 323 | **231 / 325** | 231 / 325 |
+| logger scenes 1 to 6, dp | -1.0 / +0.6 / +0.9 / 0.0 / -0.4 / +1.5% | -1.1 / +0.1 / +0.5 / -0.1 / -0.6 / +0.7% | - |
+| logger scenes 3 to 6, frames against the console | -3 / -3 / +3 / -2 | -2 / -3 / +4 / +1 | - |
+| frames of the unmodified BAR intro | 2135 | 2143 | 2165 |
+| DK64 (frames of 2 / 3 / 4+ VI) | 5 / 382 / 38 | 7 / 381 / 38 | 9 / 391 / 25 |
+| MGC "@" | +4 | +4 | - |
+| RDP alone, six lists: error with the VI on less error with the VI off | -0.22 to +0.60 points | -0.34 to +0.35 points | - |
+
+- 0070: no extra for an SP DMA after a pause while the VI reads the picture (v91).
+- 0071: a 2-cycle triangle without depth loses 0.39 of the VI's part (v88, v92).
+- 0072: beside a write-only triangle a transfer costs 0.55 / 0.75 (v93).
+- Left out: the candidate by kind of drawing from v89 (right for the RDP alone, but dp in the game goes up in every scene) and the refit of the transfer's cost (MGC -25 VI). Knobs and diffs are kept for both.
+
+### Left
+1. dp in the game (-1.1 to +0.7% a scene). What the game adds is the charge for the CPU's transfers (about 15% of dp), measured beside the real task for lists of the first scene only. task_timing v94 measures it for four lists.
+2. The RDP alone by kind (the candidate from v89), to be judged again after 1.
+3. The unmodified ROM against the video (2143 against 2165; with the logger in, -3 to +4 a scene).
+4. The RSP beside the RDP, the transfer's cost with the VI off (+3 to 8%), DK64's frames of 4 VI and more (38 against 25).
+
+## task_timing v94: what a CPU transfer costs the RDP beside the real task (four lists; no model change)
+
+### Purpose
+In the game the dp time is within -1.1 to +0.7% a scene, and what the game adds is the charge for the CPU's transfers (about 15% of dp). Beside the real task that charge had been measured on lists of the first scene only. Here it is measured on lists of scenes 1 to 4 (bar_s1716, h2414, g2760, g3395), beside the real task and beside the RDP alone. Game's VI + AI; all 96 runs completed.
+
+### Result (RDP clocks lost per transfer, console | patch 0072)
+
+| Load | Condition | s1716 | h2414 | g2760 | g3395 |
+|---|---|---|---|---|---|
+| Data fill, same row | beside the task | 8.26 \| 8.08 | 7.57 \| 7.84 | 8.06 \| 7.81 | 8.46 \| 8.37 |
+| | beside the RDP alone | 7.72 \| 7.66 | 6.60 \| 7.32 | 7.66 \| 7.65 | 7.34 \| 7.57 |
+| same, uneven intervals | beside the task | 7.78 \| 8.16 | 7.36 \| 7.85 | 7.93 \| 8.31 | 8.50 \| 8.48 |
+| | beside the RDP alone | 7.39 \| 7.68 | 6.60 \| 7.24 | 7.43 \| 7.67 | 7.39 \| 7.60 |
+| Data fill, another row | beside the task | 13.18 \| 12.88 | 12.87 \| 13.17 | 12.76 \| 12.63 | 13.80 \| 13.64 |
+| | beside the RDP alone | 12.90 \| 12.87 | 11.73 \| 12.60 | 12.20 \| 12.40 | 12.53 \| 12.79 |
+| Instruction fill | beside the task | 7.81 \| 7.97 | 7.63 \| 8.07 | 7.96 \| 7.95 | 8.45 \| 8.35 |
+| | beside the RDP alone | 7.39 \| 7.50 | 6.76 \| 7.19 | 7.39 \| 7.48 | 7.17 \| 6.99 |
+| Store | beside the task | 19.52 \| 19.85 | 20.09 \| 21.25 | 19.82 \| 20.45 | 20.78 \| 21.19 |
+| | beside the RDP alone | 18.84 \| 19.41 | 18.47 \| 20.01 | 18.68 \| 19.59 | 18.67 \| 19.33 |
+
+### Findings
+- **On three lists (s1716, g2760, g3395) the charge is right.** Model - console: -0.30 to +0.63 clocks beside the task, -0.18 to +0.91 beside the RDP alone (the large values are the stores); the fills alone are within 0.4 clocks.
+- **It does not follow the dp residual of the scenes.** The list of scene 1 (dp -1.1%) has the console 2% higher for fills (0.3% of dp), and the other way round with uneven intervals. The charge for CPU transfers is not the main cause of the residual by scene.
+- **Only bar_h2414 is high in the model**: +0.27 to +0.49 clocks beside the task (stores +1.16), +0.43 to +0.87 beside the RDP alone (stores +1.54). It is the only list with write-only triangles (2-cycle, no depth, no IMAGE_READ; 16 large ones). Patch 0072 lowered the loss beside these triangles for SP DMAs; CPU transfers kept the old charge.
+
+A trial with the charge beside write-only triangles x0.5 (harness `T_CPUPLAIN=0.5 T_CPUPLAINVI=0.5`; bar_h2414; console | 0072 | trial):
+
+| Load | beside the task | beside the RDP alone |
+|---|---|---|
+| Data fill, same row | 7.57 \| 7.84 \| 7.47 | 6.60 \| 7.32 \| 7.03 |
+| Data fill, another row | 12.87 \| 13.17 \| 12.58 | 11.73 \| 12.60 \| 12.11 |
+| Instruction fill | 7.63 \| 8.07 \| 7.64 | 6.76 \| 7.19 \| 6.86 |
+| Store | 20.09 \| 21.25 \| 20.67 | 18.47 \| 20.01 \| 19.50 |
+
+The fills beside the task agree, but the value is deduced from whole lists and is not adopted. The `_x` rows of task_timing v95 measure it directly.
+
+### How long the round takes the CPU (v72 to v74 and v94 read again)
+The rounds of the same runs also give the time one load takes the CPU itself (round with the load - round without, ticks of Count; `tools/tt94cpuside.py`). Only the RDP's loss had been compared so far.
+
+| Load | Condition | Console | 0072 | Difference |
+|---|---|---|---|---|
+| Data fill, same row | VI off, beside drawing | 24.0 to 24.4 | 22.6 | +1.6 |
+| | VI off, beside the list without drawing | 26.5 to 27.3 | 22.6 | +4.2 |
+| | game's VI, beside drawing (11 conditions) | 26.9 to 27.3 | 24.6 to 24.8 | +2.4 |
+| | game's VI, without drawing | 28.8 to 29.6 | 24.8 | +4.3 |
+| | game's VI, beside the task | 27.3 to 27.9 | 25.0 to 25.3 | +2.4 |
+| Data fill, another row | VI off, drawing / without | 27.4 to 27.8 / 29.7 to 30.5 | 26.3 / 26.4 | +1.2 / +3.6 |
+| | game's VI, drawing / without | 30.2 to 30.4 / 30.9 to 31.1 | 28.4 to 28.6 | +1.8 / +2.4 |
+| Instruction fill | VI off, drawing / without | 32.1 to 32.5 / 30.6 to 30.8 | 33.1 | -0.8 / -2.4 |
+| | game's VI, drawing / without | 33.6 to 34.0 / 32.3 to 32.9 | 34.9 to 35.2 | -1.2 / -2.6 |
+| Store | VI off, drawing / without | 32.8 to 33.6 / 32.0 to 32.9 | 32.8 to 33.0 / 31.8 to 32.5 | +0.3 / +0.3 |
+| | game's VI, beside drawing | 37.2 to 38.3 | 35.9 to 36.2 | +1.6 |
+
+- The model's CPU waits the same whatever the busy RDP is doing (4 cycles for a data fill, 6 for an instruction fill, 11 for a write-back). **On the console it depends on what the RDP does**: a data fill takes 2.1 to 2.6 ticks longer beside the list without drawing (loads and state commands one after another), an instruction fill 1.2 to 1.6 ticks less.
+- The round without a load takes 10.50 ticks on the console and 10.00 in the model, 0.50 ticks (one cycle) apart in every condition. The VI probe (4096 dependent fills, the RCP at rest) gives 93211 against 91374 ticks, 0.45 ticks a fill. The loop itself is one cycle apart as well.
+- None of these runs has the same loop with the RCP at rest, so the difference cannot be split into the wait beside the RDP and the loop's own time.
+
+### Sensitivity of the games (a trial; not adopted)
+With all of the difference added as wait beside the RDP (harness `T_STALLADJ`: data +3.1 / +4.8 / +8.3 / +8.6, instruction -1.5 / -2.3 / -4.9 / -5.1, write-back -2.6 / -2.0 / -7.8 / -7.0 cycles; in turn beside drawing VI off / VI on, beside other commands VI off / VI on):
+
+| Item | Console | 0072 | Trial |
+|---|---|---|---|
+| Logger scenes 1 / 2, frames | 231 / 325 | 231 / 325 | 231 / 326 |
+| Logger scenes 3 to 6, frame difference | - | -2 / -3 / +4 / +1 | -3 / -3 / +4 / +1 |
+| Unmodified BAR, frames | 2165 | 2143 | 2141 |
+| DK64 (2 / 3 / 4+ VI) | 9 / 391 / 25 | 7 / 381 / 38 | 8 / 370 / 47 |
+| MGC "@" | - | +4 | +4 |
+
+The longer data fills and the shorter instruction fills nearly cancel; BAR hardly moves, and DK64 gets worse (more frames of 4 VI and more). The CPU's wait alone does not explain the games' residual. The values wait for the direct measurement of v95.
+
+### Next measurement (task_timing v95)
+- Every run gets a part with the same loop and the RCP at rest, one field long (W line). The difference to the value beside the RDP is the CPU's wait itself.
+- Rows with a fixed pause between the loads (`_p8`, `_p32`) show whether the wait depends on the interval (the rows of v94 with uneven intervals differ by +0.8 to +1.1 ticks only).
+- The `_x` rows measure the charge for CPU transfers beside write-only triangles directly.
+- Lists bar_s1716 and bar_h2414, VI off and the game's VI, 232 runs.
+
+Output: `hw/task_timing_v94_ntsc_001.txt`, `rdp_timing/replay_v36/fills_v94.txt`, `cpu_side_v94.txt`, `cpu_side_v72_v74.txt`, `model_v94_0072.txt`, `model_v94_plain50.txt`, `games_cpu_stall_trial_v94.txt`, `bar_scenes_cpu_stall_trial_v94.txt`. Tools: `tools/tt94cpuside.py`, `tools/tt95cpu.py`.
+
+## task_timing v95: how long a transfer takes the CPU itself (at rest and beside the RDP)
+
+The RDP alone (the finished list; bar_s1716 and bar_h2414) beside a loop that waits on Cause and makes one transfer a round. Every run also has a part with the same loop and the RCP at rest (RSP halted, RDP frozen, VI / AI the same), one field long. All 232 runs completed. Values: round with the load - round without, ticks of Count.
+
+### 1. With the RCP at rest the model is right
+
+| Load | VI off (console \| 0072) | game's VI (console \| 0072) |
+|---|---|---|
+| Data fill, same row | 20.36 \| 20.60 | 21.83 \| 22.56 |
+| Data fill, another row | 24.12 \| 24.33 | 27.05 \| 26.39 |
+| Instruction fill | 32.68 \| 32.17 | 34.67 \| 33.99 |
+| Store | 27.96 \| 27.33 | 30.62 \| 29.40 |
+
+- The difference is -0.2 to +0.6 ticks with the VI off and -0.7 to +1.2 with the game's VI; with a pause of 32 empty rounds -0.6 to +0.4.
+- One exception: the game's VI, data fill, pause of 8 rounds (25.47 \| 22.57); it looks like a value locked to the VI's reads.
+- The round without a load takes 11.50 \| 11.00 ticks, and the 0.50 stays with pauses: one cycle a round of the loop, nothing to do with the transfers.
+- So the CPU-side difference of the task_timing v94 section is not the loop's own time but the **wait beside the RDP**.
+
+### 2. Beside the RDP the wait depends on the rhythm of the transfers
+
+VI off, bar_s1716 / bar_h2414.
+
+| Load | CPU wait (ticks, console) | model | RDP loss (clocks, console) | model |
+|---|---|---|---|---|
+| no drawing, data fill, every round | 5.2 / 5.5 | 2.1 | 2.3 / 2.1 | 2.3 / 2.1 |
+| same, pause of 8 rounds | 6.3 / 6.5 | 2.1 | 2.3 / 2.1 | 2.3 / 2.1 |
+| same, pause of 32 rounds | 1.4 / 1.5 | 2.3 | **8.7 / 8.8** | 2.3 / 2.1 |
+| no drawing, another row, every round | 4.8 / 5.0 | 2.1 | 6.3 / 6.0 | 6.2 / 6.0 |
+| same, pause of 32 rounds | 1.2 / 1.1 | 2.5 | **13.1 / 13.5** | 6.2 / 6.0 |
+| no drawing, instruction fill, every round | 1.0 / 1.0 | 3.2 | **5.4 / 5.5** | 2.2 / 2.1 |
+| same, pause of 32 rounds | 2.8 / 2.5 | 4.1 / 3.9 | 2.2 / 2.0 | 2.2 / 2.1 |
+| drawing, data fill, every round | 3.1 / 2.9 | 2.0 | 4.9 / 4.2 | 4.7 / 4.4 |
+| same, pause of 32 rounds | 2.6 / 2.6 | 2.2 | 6.9 / 5.8 | 4.7 / 4.4 |
+| drawing, instruction fill, every round | 2.1 / 2.2 | 3.1 | 5.8 / 5.1 | 4.9 / 4.7 |
+
+- **There are two states**: the CPU waits and the RDP loses next to nothing (wait 5.2 ticks = 6.9 clocks, RDP 2.3 clocks, 9.2 in all), or the CPU gets the bus at once and the RDP loses more (wait 1.4 ticks = 1.9 clocks, RDP 8.7, 10.6 in all). The sum is about the same; what differs is who waits.
+- **A loop with a steady rhythm locks to one of them.** A data fill and an instruction fill at the same interval lock to opposite states. The same happens with the game's VI (instruction fill beside the list without drawing: -1.3 to -0.9 ticks every round, +7.0 to +8.8 with a pause of 32 rounds).
+- The CPU-side differences of the "one a round" rows of v72 to v94 (the table of the v94 section) are values of a locked state, not what a game sees.
+- In the rows with uneven intervals (`_j64` of v72 and v94) the CPU side is close: console - model 0.0 to +0.8 ticks for a data fill beside the list without drawing with the VI off, -0.5 to +0.3 in another row, +0.8 to +1.1 beside drawing and beside the real task with the game's VI.
+- **The model's CPU wait is not changed.** What it needs is the average over the phases; task_timing v96 measures it for every kind at uneven intervals. The RDP's loss is fitted as such an average too (v94: within 0.4 clocks), and the differences of the steady rows (bold) are left alone.
+
+### 3. The loss beside write-only triangles (-> patch 0073)
+The `_x` rows (of the drawing only the triangles without a depth compare) less the `_nodraw` rows give what a transfer costs while these triangles are drawn (`tools/tt95plain.py`): on the console 0.19 to 0.27 of the model's charge with the VI off, 0.26 to 0.41 with the game's VI.
+
+Output: `hw/task_timing_v95_ntsc_001.txt`, `rdp_timing/replay_v36/cpu_v95.txt`, `fills_v95.txt`, `plain_v95.txt`, `model_v95_0072.txt`, `model_v95_0074.txt`.
+
+## Patch 0073: a CPU transfer costs the RDP less beside a write-only triangle (task_timing v95)
+
+### Measurement
+RDP clocks lost per transfer while the 2-cycle triangles at the start of bar_h2414 that neither read the colour image nor use depth (16 large, 9 small) are drawn.
+
+| Load | VI off: console \| 0072 \| 0073 | game's VI: console \| 0072 \| 0073 |
+|---|---|---|
+| Data fill, same row | 1.13 \| 4.98 \| 1.32 | 2.60 \| 7.55 \| 2.77 |
+| Data fill, another row | 2.31 \| 9.42 \| 2.46 | 4.73 \| 13.02 \| 4.76 |
+| Instruction fill | 1.05 \| 5.51 \| 1.45 | 2.13 \| 8.23 \| 2.98 |
+| Store (fill + write-back) | 4.04 \| 15.07 \| 5.34 | 8.43 \| 20.79 \| 9.64 |
+
+Patch 0072 lowered the loss beside these triangles to 0.55 / 0.75 for SP DMAs; CPU transfers had kept the charge of any other triangle.
+
+### Change
+`rdp/rdp.hpp`: `cpuWriteOnly = 0.24`, `cpuWriteOnlyVi = 0.35`. `rdp/timing.cpp` `RDP::timingCpu`: while the command in work is a write-only triangle (`timingWriteOnly()`), the charge for fills and write-backs is multiplied by it (0.35 while the VI reads the picture). Harness knobs `T_CPUPLAIN` / `T_CPUPLAINVI` (1 = up to 0072).
+
+### Checks
+| Item (model - console, clocks a transfer) | 0072 | 0073 |
+|---|---|---|
+| v95 bar_h2414, all drawing, VI off (d16 / d4112 / i32 / s16) | +0.36 / +0.72 / +0.30 / +0.97 | -0.02 / +0.02 / -0.14 / -0.06 |
+| same, game's VI | +0.88 / +1.10 / +0.68 / +1.96 | +0.42 / +0.34 / +0.15 / +0.86 |
+| v94 bar_h2414 beside the real task (d16 / uneven / d4112 / i32 / s16) | +0.27 / +0.49 / +0.30 / +0.44 / +1.16 | -0.20 / -0.03 / -0.46 / -0.10 / +0.08 |
+| v94 bar_h2414 beside the RDP alone | +0.72 / +0.64 / +0.87 / +0.43 / +1.54 | +0.35 / +0.19 / +0.26 / 0.00 / +0.60 |
+| the other three lists of v94 | - | unchanged |
+
+### Games (with 0073 only)
+| Item | Console | 0072 | 0073 |
+|---|---|---|---|
+| Logger scenes 1 / 2, frames | 231 / 325 | 231 / 325 | 231 / **329** |
+| Logger scenes 1 to 6, dp | - | -1.1 / +0.1 / +0.5 / -0.1 / -0.6 / +0.7% | -1.1 / **-0.6 / -0.3** / -0.1 / -0.7 / +0.7% |
+| Unmodified BAR, frames (scene 2) | 2165 (329) | 2143 (326) | 2149 (331) |
+| DK64, MGC "@" | - | 7 / 381 / 38, +4 | the same |
+
+The dp time of scenes 2 and 3 goes down by 0.7 to 0.8 points and scene 2 of the logger gets 4 frames more. The lists of scene 2 are 0.4 to 1.5% short for the RDP alone (v86: h2172 / h2414 / h2695), so the overcharge for CPU transfers had been hiding that. The shortfall is what the candidate of v89 by kind of drawing corrects, so it was adopted next (patch 0074).
+
+Output: `rdp_timing/replay_v36/fills_v94_0073.txt`, `plain_v95.txt`, `games_0073.txt`, `bar_scenes_0073.txt`, `bar_tasklog/ares_0073_s3_frames.txt` / `_s5_`.
+
+## Patch 0074: 2-cycle depth triangles and blended rectangles as they come in a game's list (the candidate of task_timing v89, adopted)
+
+The candidate of the task_timing v89 section (lists cut after every 16th drawing command, 1756 commands; the values are derived there) goes in as it was. 2-cycle mode only.
+
+| Constant (`rdp/rdp.hpp`) | Value | What |
+|---|---|---|
+| `depthWriteTri` | -31 clocks a triangle | Z_COMPARE + Z_UPDATE, no IMAGE_READ |
+| `hiddenTri` | +36 clocks a triangle | with Z_UPDATE, all spans failing the depth test |
+| `compareSpan`, `compareSpanWide` | -6 clocks a span, -0.48 a pixel beyond 64 | a passing span of a compare-only blend (decal) |
+| `depthReadScale` | x1.03 | the passing share of a span with IMAGE_READ + Z_COMPARE + Z_UPDATE |
+| `blendRectScale` | x1.04 | the spans of a blended rectangle without depth |
+
+It had been held back because the game's dp time went up with it in every scene (on 0069: -0.1 / +1.4 / +1.5 / +0.5 / -0.2 / +2.0%). With the overcharges on the transfer side gone (0070 to 0073) the rise now fills a shortfall.
+
+### RDP alone and the real task (the six lists of task_timing v86, not used for the values; model - console, %)
+| | s1716 | h2172 | h2414 | h2695 | g2760 | g3395 |
+|---|---|---|---|---|---|---|
+| RDP alone, VI off: 0072 | +0.57 | -1.53 | -1.02 | -0.39 | +0.67 | -0.36 |
+| same: 0074 | +1.0 | -0.3 | -0.4 | -0.1 | +0.4 | -0.3 |
+| RDP alone, game's VI: 0072 | +0.92 | -1.40 | -1.36 | -0.43 | +0.65 | -0.58 |
+| same: 0074 | +1.4 | -0.2 | -0.8 | -0.2 | +0.4 | -0.5 |
+| real task's dp, game's VI: 0072 | +1.19 | -0.99 | -0.80 | -0.06 | +0.89 | -0.43 |
+| same: 0074 | +1.6 | +0.1 | -0.3 | +0.1 | +0.7 | -0.3 |
+
+The three lists of scene 2 (h) are within 0.8%. bar_s1716 rises to +1.0 to +1.6% (the dp time of scene 1 in the game is -0.1%).
+
+### Games
+| Item | Console | 0073 | 0074 |
+|---|---|---|---|
+| Logger scenes 1 to 6, dp | - | -1.1 / -0.6 / -0.3 / -0.1 / -0.7 / +0.7% | **-0.1 / +0.1 / 0.0 / +0.5 / -0.2 / +1.2%** |
+| Logger scenes 1 / 2, frames | 231 / 325 | 231 / 329 | 229 / 327 |
+| Logger scenes 3 to 6, frame difference | - | -2 / -3 / +4 / +1 | -3 / -3 / +3 / -1 |
+| Unmodified BAR, frames | [231, 329, 409, 367, 347, 482] = 2165 | [233, 331, 401, 357, 348, 479] = 2149 | [230, 328, 400, 357, 347, 476] = 2138 |
+| DK64 (2 / 3 / 4+ VI), dp, rsp | 9 / 390 / 25 | 7 / 381 / 38, +0.19%, +0.83% | 8 / 376 / 40, -0.35%, +0.76% |
+| MGC "@" | - | +4 | +4 |
+
+- **The dp time is within 0.2% in scenes 1, 2, 3 and 5.** What remains is scene 6 (+1.2%) and scene 4 (+0.5%). No list of scene 6 has been measured alone.
+- **The frame counts are not better.** Scenes 1 / 2 of the logger go from 231 / 325 (0072, as the console) to 229 / 327, the unmodified total from 2143 to 2138. That the frames differ with the dp time right comes from the CPU's time between the frames (from the end of the DP to the start of the next task): in the logger's scenes 3 / 4 the model is +2.0 / +0.9%, in scenes 5 / 6 -2.3 / -1.0%. Up to 0072 the short dp time hid part of it.
+- 0074 is the last patch of the series: without it the state is that of 0073.
+
+Output: `rdp_timing/replay_v36/tasks_v86_0074.txt`, `games_0074.txt`, `bar_scenes_0074.txt`, `bar_tasklog/ares_0074_s3_frames.txt` / `_s5_`.
+
+## Series v40 in short (patches 0073 and 0074)
+
+| | series v39 (0072) | series v40 (0074) | Console |
+|---|---|---|---|
+| Logger scenes 1 to 6, dp | -1.1 / +0.1 / +0.5 / -0.1 / -0.6 / +0.7% | -0.1 / +0.1 / 0.0 / +0.5 / -0.2 / +1.2% | - |
+| Logger scenes 1 / 2, frames | 231 / 325 | 229 / 327 | 231 / 325 |
+| Logger scenes 3 to 6, frame difference | -2 / -3 / +4 / +1 | -3 / -3 / +3 / -1 | - |
+| Unmodified BAR, frames | 2143 | 2138 | 2165 |
+| DK64 (2 / 3 / 4+ VI) | 7 / 381 / 38 | 8 / 376 / 40 | 9 / 390 / 25 |
+| MGC "@" | +4 | +4 | - |
+| RDP alone, six lists, VI off | -1.53 to +0.67% | -0.4 to +1.0% | - |
+| CPU transfer beside write-only triangles (clocks, VI off) | 5.0 to 15.1 | 1.3 to 5.3 | 1.1 to 4.0 |
+
+- 0073: a CPU transfer beside a write-only triangle costs 0.24 / 0.35 (measured directly in v95).
+- 0074: the corrections by kind for 2-cycle depth triangles and blended rectangles (v89's measured values; adopted once 0073 had removed what cancelled them).
+- Not changed: the CPU's wait beside the RDP (v95: the values of a steady rhythm are those of a locked phase; v96 measures the average).
+
+### Remaining
+1. **The CPU's time between the frames** (-2.3 to +2.0% in the logger's scenes 3 to 6), the likely main cause of the frame differences. Candidates: the CPU's wait beside the RDP (task_timing v96), the one cycle a round of the loop without a load, the wait locked to the VI's reads.
+2. The dp time of scene 6 (+1.2%): a list of scene 6 has to be measured alone. bar_s1716 for the RDP alone (+1.0 to +1.6%).
+3. The unmodified ROM against the video (2138 against 2165; scenes 3 / 4 / 6 -9 / -10 / -6). With the logger the scenes are within 3 frames; this disagreement is not explained.
+4. DK64's frames of 4 VI and more (40 against 25), the RSP's delay beside the RDP, the loss of an SP DMA with the VI off (+3 to 8%).
+
+## task_timing v96: transfers at uneven intervals (the average CPU wait and RDP loss; all 180 runs completed)
+
+Every round has a pause of 0 to 15 (`_j15`) or 0 to 63 (`_j63`) rounds of an empty loop. The RDP alone (bar_s1716, bar_h2414) and the real task. Values are averages over two lists and the two pause ranges; the four values are within 0.6 ticks of each other for the wait in every condition and within 1.1 clocks for the RDP loss (0.5 for most; `tools/tt96sum.py`), so they serve as averages over the phases.
+
+### CPU wait (round beside the RDP - round at rest, ticks; console | patch 0074)
+
+| Load | VI off, drawing | VI off, no drawing | game's VI, drawing | game's VI, no drawing |
+|---|---|---|---|---|
+| Data fill, same row | 2.47 \| 2.14 | 2.06 \| 2.23 | 3.26 \| 2.29 | 3.17 \| 2.45 |
+| Data fill, another row | 2.65 \| 2.22 | 2.22 \| 2.31 | 3.25 \| 2.40 | 3.25 \| 2.55 |
+| Instruction fill | 2.75 \| 3.43 | 2.90 \| 3.67 | 3.50 \| 3.59 | 3.74 \| 3.87 |
+| Store | 2.68 \| 2.28 | 2.23 \| 2.35 | 3.18 \| 2.43 | 3.12 \| 2.58 |
+
+- On the console the wait is nearly the same for every kind (2.1 to 2.9 ticks with the VI off, 3.1 to 3.7 with the game's VI). The model had a fixed 4 cycles for a data fill and 6 for an instruction fill.
+- In cycles: data fill 4.8 beside drawing / 3.7 beside other commands (5.8 / 5.4 with the game's VI), instruction fill 4.6 / 4.5 (5.8 / 5.7).
+- At rest the values agree as in v95 (console - model: data -0.2, instruction +0.5 to 0.0, store +0.5 ticks).
+
+### RDP loss (clocks a transfer, console - patch 0074)
+
+| Load | VI off, drawing | VI off, no drawing | game's VI, drawing | game's VI, no drawing | beside the real task |
+|---|---|---|---|---|---|
+| Data fill, same row | +0.88 | +1.66 | +0.08 | -0.14 | -0.02 |
+| Data fill, another row | +0.77 | +2.07 | -0.09 | +0.38 | -0.17 |
+| Instruction fill | +0.59 | +1.64 | -0.06 | +1.67 | -0.09 |
+| Store | +1.21 | +3.21 | +0.13 | +2.38 | -0.02 |
+
+- **The whole list with the game's VI and the real task agree** (within 0.2 clocks): the conditions that make up most of a game.
+- With the VI off the model is 0.6 to 1.2 clocks low. Patch 0061 had taken 0.8 clocks off the VI-off charge on the strength of rows with a steady rhythm (v72 to v74), which were values of a locked phase.
+- Beside the list without drawing it is 1.5 to 3.2 clocks low. But with the game's VI the whole list agrees while the list without drawing does not: a list whose drawing is turned into No_Op is a different thing (loads one after another), and it is not used for fitting.
+
+Output: `hw/task_timing_v96_ntsc_001.txt`, `rdp_timing/replay_v36/cpu_v96.txt` (console, 0074, 0076), `sum_v96_0074.txt`, `sum_v96_0076.txt`, `model_v96_0074.txt`, `model_v96_0076.txt`.
+
+## Patch 0075: the wait of a fill beside the RDP as an average over the phases (task_timing v95, v96)
+
+`cpu/cpu.hpp` gets `CPU::FillStall[2][2][2]` (data / instruction, beside drawing / beside another command, VI off or blanking / the VI reading the picture) and `CPU::rdpBusyStall` takes the wait of a fill from it (the fraction is carried to the next fill).
+
+| | VI off, blanking | the VI reading the picture | before |
+|---|---|---|---|
+| Data fill (beside drawing / other) | 4.8 / 3.7 | 5.95 / 5.6 | 4 |
+| Instruction fill | 4.6 / 4.5 | 5.95 / 5.9 | 6 |
+
+- The values measured with the game's VI include the blanking (about a tenth), so the values for the picture are that much higher.
+- While the VI reads the picture in a mode without the three-line fetch (AA modes 2 and 3 of VI_CTRL) nothing is measured, and the old 4 / 6 stay. BAR (VI_CTRL 0x3012) and DK64 (0x3016) are both AA mode 0 and covered by the table. (Correction: this item first said DK64 was not covered, which was wrong. That DK64 moved between 10 / 372 / 43 and 7 / 382 / 35 in trials with slightly different values shows how sensitive its frame distribution is to small changes.)
+- The write-back keeps its 11 cycles (the store's wait is right with the fill's part).
+- The wait of v96 (console - model): within 0.2 ticks in all twelve fill conditions, within 0.3 for the stores (-0.8 to +1.0 before). Harness knob `T_FILLSTALL` (eight values; `4,4,4,4,6,6,6,6` = up to 0074).
+
+## Patch 0076: while the VI does not read the picture a fill beside drawing costs the table's value (task_timing v96)
+
+`rdp/timing.cpp` `RDP::timingCpu`: what is taken off a fill beside drawing (`cpuDrawTrim`) is taken off only while the VI reads the picture.
+
+| RDP loss (model - console, clocks) | VI off: 0075 | VI off: 0076 | game's VI |
+|---|---|---|---|
+| Data fill, same row | -0.88 | -0.27 | -0.07 |
+| Data fill, another row | -0.77 | -0.15 | +0.11 |
+| Instruction fill | -0.59 | +0.04 | +0.07 |
+| Store | -1.21 | -0.59 | -0.10 |
+
+Beside the list without drawing (VI off) the model stays 1.5 to 1.9 clocks low. Harness knob `T_TRIMPICTURE` (0 = up to 0075).
+
+### Games (0075 and 0076)
+| Item | Console | 0074 | 0076 |
+|---|---|---|---|
+| Logger scenes 1 / 2, frames | 231 / 325 | 229 / 327 | 228 / 327 |
+| Logger scenes 3 to 6, frame difference | - | -3 / -3 / +3 / -1 | -3 / -3 / +2 / -1 |
+| Logger scenes 1 to 6, dp | - | -0.1 / +0.1 / 0.0 / +0.5 / -0.2 / +1.2% | -0.5 / +0.3 / -0.2 / +0.5 / -0.4 / +1.2% |
+| Unmodified BAR, frames | 2165 | 2138 | 2134 |
+| DK64 (2 / 3 / 4+ VI) | 9 / 391 / 25 | 8 / 376 / 40 | 7 / 380 / 38 |
+| MGC "@" (logger ROM, against the console's log) | - | +4 | +10 |
+| MGC "@" (unmodified ROM, against the recording; next section) | - | +45 | +51 | (corrected: +20 / +20, see "Correction: the '@' of MGC is +20 VI in the model")
+
+The values now follow the measurement; the games hardly move (a little to the slow side).
+
+Output: `rdp_timing/replay_v36/games_0076.txt`, `bar_scenes_0076.txt`, `bar_tasklog/ares_0076_s3_frames.txt` / `_s5_`.
+
+## MGC 2011 demo: the new recording of the console (unmodified ROM)
+
+**Correction (2026-11-29, section "Correction: the '@' of MGC is +20 VI in the model"): this section took the wrong frame for the "@" on the model's side. The right figure is +20 VI, and the logo part agrees. The "@" row of the table below, the +8% of the logo part and "The disagreement with the ROM that carries the logger" are withdrawn. The recording's own figures (2170 / 6136 / 7580 / 7917) are right as they stand.**
+
+### The recording
+`20261129-162137-H264-00.mp4` (1920x1080, 59.94 fps, 10494 pictures; recorded again because the earlier `MGC2011__2_.mp4` stuttered in places). The demo is interlaced (59.94 fields a second) and one picture of the recording is one field (one VI). Only three pictures inside the demo repeat the one before exactly; there are no periodic duplicates or drops.
+
+Because of the interlace two neighbouring pictures of the same frame differ a little (0.13 to 0.4), so single frames cannot be told apart. The comparison uses the events that are certain (`tools/video_stream.py`, `tools/mgc_events.py`):
+
+- the loading pauses (5 still pictures and more): before the first part (34 pictures), then 8, 8 and 15 pictures;
+- the "@": the single picture that changes inside the still RETRO logo (picture 9421; the fade starts about 96 pictures later).
+
+In the earlier recording these stretches have the same length (start of the first part to the last pause but one 6136, the next 1443, logo to "@" 337): the stutter did not change them. From here on the new recording is the reference.
+
+### Against the model (VI from the start of the first part)
+
+| Event | Console (recording) | Patch 0074 | Patch 0076 |
+|---|---|---|---|
+| after the first pause | 2170 | 2169 (-1) | 2171 (+1) |
+| after the second pause (start of part 5) | 6136 | 6143 (+7) | 6147 (+11) |
+| after the third pause (start of the RETRO logo) | 7580 | 7598 (+18) | 7603 (+23) |
+| the "@" | 7917 | 7962 (**+45**) | 7968 (+51) |
+| lengths | 2170 / 3966 / 1444 / 337 | 2169 / 3974 / 1455 / 364 | 2171 / 3976 / 1456 / 365 |
+
+- With the unmodified ROM the model's "@" is 45 to 51 VI (about 0.8 s) later than the console's. The music runs in real time, so in ares the "@" comes 0.8 s after the hit sound.
+- Six tenths of it are in the logo part (364 VI against 337, +8%). That part mixes frames of 1 and 2 VI; the model has 93 frames of 2 VI among 272, the console about 66.
+- The first stretch (2170 VI) agrees within 1 VI.
+
+### The disagreement with the logger ROM
+The reference for MGC had been the console's log of the ROM with the in-game logger (the frame 6 before the "@" at VI 9385). There the model is +4 to +10 VI, nearly right.
+
+| The logo part (after the pause to the frame 6 before the "@") | Console | Model |
+|---|---|---|
+| ROM with the logger | 362 VI | 365 to 369 VI |
+| unmodified ROM (recording / task log) | about 330 VI | 357 VI |
+
+- **The console gets about a tenth slower in this part with the logger, the model hardly at all.** BAR shows the same direction (scene 3: the console goes from 409 to 400 frames, the model from 400 to 397).
+- So a model fitted with the logger ROM is slower than the console with the unmodified ROM. (Correction: this item first said that the logger waits for the end of the RSP by polling; that was wrong. The cause is the frames near the limit between one and two VI: see the section "Correction: the logger does not wait".)
+- Both the unmodified ROM against the recordings (BAR's frames per scene, the table above for MGC) and the logger's logs serve as references for frame counts.
+
+Output: `hw/mgc_video_20261129_diffs.npz` (difference and brightness per picture), `rdp_timing/replay_v36/mgc_video_events.txt`, `mgc_plain_0076.txt`.
+
+## task_timing v97: lists of scenes 5 and 6, and the one cycle of an instruction (all 216 runs completed)
+
+### The lists' times (model 0076 - console, %)
+| | k4230 (scene 5) | k4769 (scene 6) | k5000 (scene 6) | k5229 (scene 6) |
+|---|---|---|---|---|
+| RDP alone, VI off | -0.4 | +0.7 | **+1.7** | 0.0 |
+| RDP alone, game's VI | -0.2 | +0.6 | **+1.7** | -0.3 |
+| real task's dp, VI off | -0.5 | +0.7 | +1.9 | +0.2 |
+| real task's dp, game's VI | -0.1 | +0.8 | +1.8 | -0.1 |
+| RSP alone | -0.3 / +0.1 | 0.0 / +0.4 | 0.0 / +0.3 | +0.1 / +0.2 |
+
+- The three lists of scene 6 average +0.8%: most of the +1.2% of scene 6's dp time in the game is the RDP alone.
+- The difference between the real task and the RDP alone (what the RSP beside it costs the RDP) agrees (model - console: +0.5 to +2.9k ticks with the VI off, -2.6 to +0.7k with the VI). What the running RDP costs the RSP (console 1.1 to 5.7k ticks, model 0) is still not modelled.
+
+### Where they part (steps of 32 drawing commands, `tools/tt97prefix.py`)
+Set against the model's triangle log (`tri_v97_0077.log.gz`). All 2-cycle.
+
+| List, step | What | pixels passing the depth test / spans failing as a whole | model - console |
+|---|---|---|---|
+| k5000 96 to 160 | 64 large mode a triangles (spans 18 to 23 wide) | 47 to 52% / 31% | **+4.0 to +4.4%** |
+| k5000 32 to 64 | mode a, spans 5 wide | 99% / 0 | +4.7% |
+| k5000 64 to 96 | mode a, spans 13 wide | 100% / 0 | +1.1% |
+| k4769 64 to 96 | large mode a triangles (49 wide) and others | 66% / 41% | +1.2% |
+| k4230 544 to 576 | mode a + b (18 to 21 wide) | 71 to 74% / 30% | **-2.6%** |
+| k4230 576 to 608 | mode a, nearly all failing | 0% / 95% | -2.9% |
+| k4230 608 to 640 | 30 small mode a triangles, all failing | 0% / 100% | **-11.7%** (55 clocks a triangle short) |
+| k4230 928 to 960 | mode c, failing in part | 81% / 11% | +8.9% |
+| k4230 896 to 928 | mode c, none failing | 99% / 0 | -0.3% |
+| k4230 1024 to 1056 | mode b | 92% / 6% | +7.5% |
+
+- **What differs is triangles that fail the depth test in part or as a whole.** Steps without failures agree within about 1% (but for the one with spans 5 wide).
+- The sign varies: large triangles failing by half (k5000) are long in the model, the step failing by 30% (k4230 544 to 576) and the ones failing as a whole are short. For small triangles failing as a whole the +36 clocks of patch 0074 are not enough.
+- Sums over 32 commands do not give a formula, so the model is not changed. task_timing v98 cuts the same steps one or two commands at a time, for the time of single triangles.
+
+### The loop test (CPU cycles a round)
+| Instructions | Console | Model 0076 |
+|---|---|---|
+| the empty loop | 3 | 3 |
+| mfc0 Cause; and / with a nop between | 6 / 6 | 6 / 6 |
+| mfc0 Count; subu / with a nop between | 6 / 6 | 6 / 6 |
+| **lw; jr; nop** | **7** | 6 |
+| lw; nop; jr; nop | 7 | 7 |
+| jr; nop (register set before) | 5 | 5 |
+| bnezl taken / beqzl not taken / bnez not taken | 5 / 5 / 5 | 5 / 5 / 5 |
+| lw; addu | 6 | 6 |
+| the round of the waiting loop (20 instructions) | **26** | 25 |
+
+A `jr` on the register just loaded waits a cycle like any other instruction. The model had left `jr` / `jalr` out on the strength of an early measurement.
+
+Output: `hw/task_timing_v97_ntsc_001.txt`, `rdp_timing/replay_v36/tasks_v97.txt`, `prefix_v97.txt`, `model_v97_0076.txt`, `tri_v97_0077.log.gz`.
+
+## Patch 0077: jr / jalr on the register just loaded wait a cycle (task_timing v97)
+
+`cpu/cpu.cpp` `CPU::hazardCycles`: +1 cycle when the next instruction is `jr` / `jalr` and its rs is the register loaded (0 before). Harness knob `T_JRWAIT` (0 = up to 0076).
+
+- All 13 loops of the test agree with the console. The 0.5 ticks a round by which the waiting loops of task_timing v72 to v96 ran longer on the console was this cycle.
+- Games (0077): logger 227 / 327 (0076: 228 / 327), scenes 3 to 6 -3 / -4 / +3 / -1, dp -0.1 / +0.2 / -0.3 / +0.4 / -0.3 / +1.3%. Unmodified BAR 2134 (unchanged). DK64 7 / 374 / 42. MGC "@" (logger) +13. All small; DK64's frame distribution moves by a few frames with any small change.
+
+Output: `rdp_timing/replay_v36/games_0077.txt`, `bar_scenes_0077.txt`.
+
+## task_timing v98: the time of single triangles (no model change; all 380 runs completed)
+
+The steps that differed in v97 cut one or two drawing commands at a time; the difference of two neighbouring rows (one or two triangles) set against the model's triangle log (`tools/tt98tri.py`, 184 steps).
+
+| List, mode | Condition | Steps | console - model |
+|---|---|---|---|
+| k5000, a | all passing | 26 | -5.9% |
+| | some spans failing as a whole | 28 | -4.5% |
+| | all failing | 9 | +5.4% |
+| k4769, a | all passing | 10 | 0.0% |
+| | some spans failing as a whole | 6 | -3.8% |
+| k4230, a | all failing | 23 | -1.9% |
+| | some spans failing as a whole | 12 | +1.5% |
+| k4230, b | some spans failing as a whole | 14 | -4.9% |
+| k4230, c | some spans failing as a whole | 10 | -6.1% |
+
+- **Failing the depth test does not explain it.** In this stretch of k5000 even the triangles that pass entirely are 5.9% shorter on the console, while those of k4769, same mode and condition, agree.
+- A regression on triangles, spans, pixels, spans failing as a whole and failing pixels changes the sign of its coefficients from list to list and leaves 300 to 1300 clocks a step. The mode fields logged (cycle type, IMAGE_READ, depth, texture) are the same in the three lists.
+- A step's time also holds the loads and state commands around the triangle. Single triangles scatter by about 10% as it is, and average out to 1 or 2% over a list: that is the present accuracy.
+- Corrections triangle by triangle end here. The RDP alone is within -0.8 to +1.7% on 10 lists (v86, v97).
+
+Output: `hw/task_timing_v98_ntsc_001.txt`, `rdp_timing/replay_v36/tri_v98.txt`, `prefix_v98.txt`, `model_v98_0077.txt`.
+
+## Correction: the logger does not wait; what decides a frame's length
+
+The section on the MGC recording said that the logger waits for the end of the RSP by polling SP_STATUS and so holds the CPU's work up. That was wrong: only an experimental build (`-DIDLE_CPU`) polls. The logger the console logs were taken with only records the time at the entry of libultra functions and of the interrupt messages. Its logs remain a reference as before.
+
+Why the ROM with the logger and the unmodified one differ lies in how a frame's length comes about. In the console's log of BAR (scene 3):
+
+- every VI the audio task ends about 0.09 VI after the vertical interrupt and the graphics task starts right after it;
+- if the task's DP interrupt comes before the next vertical interrupt (within about 0.91 VI of its start) and the CPU has the next list ready, the frame takes one VI; otherwise two (and the RSP is yielded to the audio task on the way);
+- the one-VI frames of scene 3 have a dp time of 0.77 to 0.92 VI, just below the limit. **A few percent of error, or the few thousand ticks the logger costs, turn one VI into two.**
+
+On the console frames that sit below the limit unmodified fall to two VI with the logger (scene 3: 409 to 400 frames; the MGC logo: about 66 to about 96 frames of two VI); in the model they are two VI already without it. So **the model is a few percent long for frames near the limit**, and the logger is not at fault.
+
+Scene 3 in windows of 64 VI (`tools/bar_onevi.py`, the ROM with the logger, console | model 0077):
+
+| VI in the scene | one-VI frames | their dp (VI) |
+|---|---|---|
+| 0 to 63 | 21 \| 18 | 0.818 \| 0.804 |
+| 64 to 127 | 10 \| 9 | 0.806 \| 0.778 (-3.5%) |
+| 128 to 191 | 13 \| 12 | 0.841 \| 0.847 |
+| 192 to 255 | 9 \| 7 | 0.871 \| 0.852 |
+| 256 to 319 | 21 \| 21 | 0.792 \| 0.823 (**+3.9%**) |
+| 320 to 383 | 18 \| 19 | 0.773 \| 0.787 (+1.8%) |
+| whole scene | 95 \| 88 | - |
+
+The scene's mean dp time agrees (-0.3%), but for the one-VI frames alone it is off by -3.5 to +3.9% depending on the place. The lists measured alone so far are mostly frames of two VI; no light one-VI frame has been measured. task_timing v99 measures four one-VI frames from these two places.
+
+**Added after task_timing v99: the −3.5 to +3.9% of the table above are not an error of dp; the pictures chosen as "one-VI frames" differ between the console and the model. The four frames measured alone agree to ±0.3% (one +1.1%). The remark on the MGC logo is withdrawn as well. See the following sections.**
+
+Output: `rdp_timing/replay_v36/bar_onevi_s3_0077.txt`, `bar_tasklog/ares_0077_s3_frames.txt` / `_s5_`.
+
+## task_timing v99: the one-VI frames of scene 3 alone
+
+Result: `hw/task_timing_v99_ntsc_001.txt`. Four frames of the third scene of the BAR intro that take one VI (`bar_m2810`, `bar_m2830`, `bar_m2968`, `bar_m2990`). Model (patch 0077) minus console, %.
+
+| | m2810 | m2830 | m2968 | m2990 |
+|---|---|---|---|---|
+| real task, dp, VI off | +0.1 | +1.1 | +0.1 | +0.3 |
+| real task, dp, the game's VI | +0.3 | +1.2 | −0.1 | +0.1 |
+| RDP alone, VI off | +0.3 | +1.0 | +0.1 | +0.2 |
+| RDP alone, the game's VI | +0.3 | +1.1 | −0.3 | 0.0 |
+| RSP alone (VI off / VI) | −0.1 / 0.0 | −0.2 / +0.1 | −0.2 / −0.1 | −0.3 / +0.1 |
+
+- **Measured alone, the one-VI frames agree to ±0.3%** (`bar_m2830` alone is +1.1%: about 5000 clocks too many between drawing commands 32 and 64).
+- The table of the section before (the dp of the one-VI frames off by −3.5 to +3.9% per 64 VI) **was not an error of dp**. The intro runs by time, so at the same moment the console and the model are at different frame boundaries, and the pictures that end up as "a frame that took one VI" are not the same ones in the two logs. The table showed that difference of selection.
+- Counted again over the 700 VI of scene 3, the two logs have nearly the same structure.
+
+| scene 3 (ROM with the logger) | console | model 0077 |
+|---|---|---|
+| frames | 398 | 394 |
+| one-VI frames | 95 | 88 |
+| dp of the one-VI frames (VI, largest) | 0.917 | 0.907 |
+| frames of two VI although dp was in time (below 0.89 VI) | 7 | 6 |
+| vertical interrupt → end of the audio task (VI, median) | 0.098 | 0.096 |
+| vertical interrupt → start of the graphics task (VI, median) | 0.111 | 0.110 |
+
+The rule for a frame's length (section before) and the scheduler's timing agree. What is left are frames whose dp is right at the limit (0.88 to 0.92 VI) and that fall on either side, inside ±1% of dp. For this scene of BAR nothing further is in sight that a list measured alone could settle.
+
+- Repeatability: a second console result of the same ROM (`hw/task_timing_v99_ntsc_002.txt`, 146 runs, no timeout) agrees with the first in all 73 rows (standard deviation of the difference 0.04% for dp and for the RSP's time, largest 0.11%). The figures of the table above are the same within ±0.1 point in the second run.
+
+Output: `rdp_timing/replay_v36/tasks_v99.txt`, `prefix_v99.txt`.
+
+## Correction: the "@" of MGC is +20 VI in the model (not +51 VI)
+
+The section "MGC 2011 demo: the new recording of the console" took the wrong frame for the "@" on the model's side.
+
+- Until now the model's "@" was "the 272nd frame of the logo part" (an old convention carried over: six frames after the end of the logger's main log).
+- In the console's logger log (`hw/mgc_tasklog_hw_c_96k.srm`) the RSP's time rises from 0.60 to 0.65 VI with the **245th frame** of the logo part (one more object is drawn), 336.9 VI after the part's start; the recording has the "@" 337 pictures after the start. The model's log has the same step at the same 245th frame.
+- The "@" is the 245th frame. The 27 frames (31 VI) between it and the 272nd were counted as a delay of the model.
+
+| event (VI from the start of the first part) | console (recording) | patch 0076 / 0077 |
+|---|---|---|
+| after the first pause | 2170 | 2171 (+1) |
+| after the second pause (start of part 5) | 6136 | 6147 (+11) |
+| after the third pause (start of the RETRO logo) | 7580 | 7603 (+23) |
+| "@" | 7917 | 7937 (**+20**) |
+| lengths | 2170 / 3966 / 1444 / 337 | 2171 / 3976 / 1456 / 334 |
+
+Withdrawn:
+- "with the unmodified ROM the model's '@' is 45 to 51 VI late": it is **+20 VI (about 0.33 s)**.
+- "six tenths of the delay are in the logo part (+8%)": the logo part is 334 VI against 337 VI (−1%).
+- "the console is about a tenth slower in this part with the logger and the model is not": the console does not change with the logger either (336.9 VI and 337 VI). The remark of the section before on the MGC logo ("two-VI frames about 66 → about 96") came from the same mistake and is withdrawn. Scene 3 of BAR (409 → 400 frames) stands: those are frame counts of the recording and of the log themselves.
+
+The logo part (`tools/mgc_logo.py`, ROM with the logger):
+
+| | console | model 0077 |
+|---|---|---|
+| fade-in (119 frames) | 193.7 VI (1.628 a frame) | 192.6 VI (1.618) |
+| still logo → "@" (125 frames) | 143.2 VI (1.145) | 141.5 VI (1.132) |
+| total (244 frames) | 336.9 VI | 334.1 VI |
+
+`tools/mgc_events.py` now takes the 245th frame. The model's picture itself was not checked (the headless build produces none); the grounds are the agreement of the logs and the recording above.
+
+## MGC 2011 demo: frame by frame
+
+The demo starts the next task right after the DP interrupt (it does not wait for the vertical interrupt). A frame's period is the task's start → DP interrupt itself; there is no limit to fall across. The demo advances by its frame count, so the same frame number is the same picture on the console and in the model. The logger's logs compared by frame number (`tools/mgc_parts.py`, model = patch 0077):
+
+| part | frames | console (VI) | model − console (VI) | % |
+|---|---|---|---|---|
+| 1 | 1232 | 1381.0 | −3.4 | −0.2 |
+| 2 | 1094 | 2167.9 | −0.8 | 0.0 |
+| 3 | 1345 | 2159.4 | +13.9 | +0.6 |
+| of which the first 450 frames | 450 | 1066.5 | +13.5 | **+1.3** |
+| 4 | 1217 | 1808.9 | −5.4 | −0.3 |
+| 5 | 751 | 1431.3 | +13.8 | **+1.0** |
+| logo → "@" | 244 | 336.9 | −2.8 | −0.8 |
+
+- The RSP's time agrees in every part (+0.001 to +0.006 VI a frame). All of the difference is on the RDP's side, after the RSP has finished.
+- The delay sits in the first half of part 3 and in part 5. The first half of part 3 draws about 4000 shaded triangles a frame (no texture, no depth) and keeps the RSP busy for 1.44 VI. Part 5 draws textured triangles (about 1100, some 390 of them with depth) and loads a texture 146 times.
+
+The earlier measurement of lists of the same parts replayed on the RDP alone (rdp_timing v75, VI off, `hw/v75_ntsc_001.txt`), computed again with today's model (model 0077 − console, whole list):
+
+| list | % | | list | % |
+|---|---|---|---|---|
+| `mgc_p1_0152` | +1.20 | | `mgc_p5_5360` | +0.18 |
+| `mgc_p2_1802` | −0.18 | | `mgc_p6_5810` (logo) | −0.10 |
+| `mgc_p3_2555` | −0.39 | | `bar_i2274` / `bar_2316` | +0.35 / +1.49 |
+| `mgc_p4_3794` | −0.59 | | `dk64_d6373` | −0.81 |
+
+**The lists of part 3 and part 5 agree on the RDP alone with the VI off (−0.4% / +0.2%). Inside the demo they are 1.3% / 1.0% long.** The difference comes from outside the list: from what runs beside the RDP in the demo (the VI, the CPU's bus transfers, the RSP).
+
+The demo's VI is 640×480 interlaced, AA mode 2 (VI_CTRL 0x3242, VI_WIDTH 1280), unlike BAR and DK64 (AA mode 0). The CPU's wait for a cache line (patch 0075) and what a transfer costs the RDP have been measured in AA mode 0 only. task_timing v100 repeats v96's measurement in this demo's VI mode.
+
+Output: `rdp_timing/replay_v36/mgc_video_events.txt`, `mgc_plain_0076.txt.gz`, `mgc_plain_0077.txt.gz`.
+
+## task_timing v100: the CPU's transfers and the RDP in the VI mode of MGC
+
+Result: `hw/task_timing_v100_ntsc_001.txt` (180 runs, no timeout; the VI came up at the first attempt; the probe is 8.3% above the VI off, against 14.6% in BAR's mode in v96). The VI mode is that of MGC (VI_CTRL 0x3242 = 640×480 interlaced, AA mode 2, VI_WIDTH 1280), the lists are the two of BAR. During a run the VI reads this game's own colour buffers (614 KiB from 0x1DAA80, megabytes 1 and 2): the megabytes the RDP is drawing into.
+
+### What the VI costs the RDP alone (no load; VI on ÷ VI off)
+
+| list | BAR's mode (v96) console \| model | MGC's mode (v100) console \| model 0077 |
+|---|---|---|
+| `bar_s1716` | +13.4% \| +13.8% | **+6.2% \| +3.6%** |
+| `bar_h2414` | +11.1% \| +10.6% | **+5.5% \| +3.3%** |
+| `bar_s1716`, no drawing | +14.0% \| +13.7% | +4.3% \| +3.6% |
+| `bar_h2414`, no drawing | +12.5% \| +12.0% | +4.25% \| +3.6% |
+
+### The CPU's transfers (console; in brackets console − model 0077)
+
+| | data, same row | data, other row | instruction | store |
+|---|---|---|---|---|
+| at rest, added by the VI (ticks a transfer) | +0.43 (+0.44) | +0.42 (+0.42) | +0.39 (+0.39) | +0.41 (+0.41) |
+| wait beside the RDP, beside drawing (ticks) | 3.28 (+1.15) | 3.46 (+1.25) | 3.43 (+0.03) | 3.53 (+1.26) |
+| same, beside the list without drawing | 2.87 (+0.65) | 3.00 (+0.71) | 3.30 (−0.33) | 2.99 (+0.66) |
+| loss of the RDP beside drawing (clocks a transfer) | 6.50 (+1.02) | 11.09 (+1.02) | 6.33 (+0.68) | 17.70 (+1.46) |
+| same, beside the real task | 7.11 (+0.88) | 11.62 (+0.87) | 7.19 (+0.69) | 17.81 (+1.17) |
+
+The rows with the VI off are v96's and agree with the model (wait ±0.13 tick, loss +0.0 to +0.6 clocks).
+
+### Findings
+- **The VI of this mode is heavier than the model has it.** The model takes it as about a quarter of BAR's mode (RDP alone +3.6%, 0.22 of the addition to a transfer's loss). The console has about a half (RDP alone +5.5 to 6.2%, 0.54 to 0.60 of the addition to the loss, 0.57 of the probe).
+- The CPU's wait beside the RDP is about that of BAR's mode (3.3 to 3.5 ticks). The model uses the old flat value in the picture of AA mode 2 (4 cycles for data) and is 1.2 ticks short for data.
+- A transfer at rest takes 0.4 tick longer with the VI (about 2 ticks in BAR's mode); the model has 0.
+
+### This does not explain the difference in MGC
+Matched to the console, the model's RDP becomes slower still in this mode, while parts 3 and 5 of MGC are already 1.0 to 1.3% long in the model: the wrong direction.
+
+What remains different is **where the VI reads**. In this test the VI reads the megabytes the RDP draws into. In MGC the buffer the VI reads (0x600000 or 0x700000) and the buffer the RDP draws are always in different megabytes, and the model's factor for this mode came from the earlier measurements of MGC lists (rdp_timing v41 / v52, the VI on another buffer). task_timing v101 repeats the measurement with the VI reading another megabyte (0: apart from the colour and depth buffers, the data of the CPU's load and the list); the difference between v100 and v101 is the effect of where the VI reads.
+
+The model is unchanged. The values for this mode (the CPU's wait, the addition at rest, the loss of a transfer, the factor on the RDP) go in together once v101 is in.
+
+Output: `rdp_timing/replay_v36/tasks_v100.txt`, `sum_v100_0077.txt`, `cpu_v100.txt`.
+
+## task_timing v101: where the VI reads
+
+Result: `hw/task_timing_v101_ntsc_001.txt` (180 runs, no timeout, the VI up at the first attempt). The measurement of v100 with the VI's origin at 0x040280 (megabyte 0): apart from the colour and depth buffers, the data of the CPU's load and the list. The rows with the VI off agree with v100 within 0.08%.
+
+### What the VI costs the RDP alone (no load; VI on ÷ VI off)
+
+| list | v100 (the VI in the megabyte being drawn) | v101 (another megabyte) | model 0077 |
+|---|---|---|---|
+| `bar_s1716` | +6.2% | **+4.0%** | +3.6% |
+| `bar_h2414` | +5.5% | **+3.0%** | +3.3% |
+| the lists without drawing | +4.3% / +4.25% | +3.55% / +3.56% | +3.56% / +3.58% |
+| dp of the real task (model − console) | −1.2% / −1.9% | **+0.7% / 0.0%** | - |
+
+### The CPU's transfers (v101, console; in brackets console − model 0077)
+
+| | data, same row | data, other row | instruction | store |
+|---|---|---|---|---|
+| at rest, added by the VI (ticks) | +0.43 (+0.43) | +0.45 (+0.45) | +0.41 (+0.41) | +0.49 (+0.49) |
+| wait beside the RDP, beside drawing (ticks) | 2.97 (+0.84) | 3.10 (+0.89) | 3.13 (−0.27) | 3.13 (+0.86) |
+| same, beside the list without drawing | 2.49 (+0.27) | 2.76 (+0.47) | 3.11 (−0.52) | 2.72 (+0.38) |
+| loss of the RDP beside drawing (clocks) | 6.05 (+0.57) | 10.46 (+0.38) | 5.96 (+0.32) | 16.91 (+0.67) |
+
+### Findings
+- **With the VI reading another megabyte, as in MGC, the model's factor for this mode is right** (RDP alone −0.2 to +0.4 points; the loss of a transfer +0.1 to +0.3 clocks once the difference with the VI off is taken out).
+- **When the VI reads the megabyte the RDP draws into, the RDP is about 2% slower still** (+0.7% without drawing); the CPU waits 0.3 to 0.4 tick longer and a transfer costs 0.5 to 0.8 clocks more. This was the difference seen in v100. The model has no such term. BAR keeps its two colour buffers in different megabytes (1 and 2) and so does MGC (6 and 7), so none of the three demos is affected; a game with both buffers in one megabyte should be. Left for later.
+- Two things on the CPU's side show in v100 and in v101 alike: a transfer at rest takes 0.44 tick longer with the VI, and a data fill beside the RDP waits 0.85 tick longer than in the model (an instruction fill 0.27 tick less). This is patch 0078.
+
+Output: `rdp_timing/replay_v36/tasks_v101.txt`, `sum_v101_0077.txt`.
+
+## Patch 0078: the CPU's transfers in the picture of AA mode 2 / 3
+
+`n64: CPU cache line transfers in the picture of VI AA mode 2 / 3` (`cpu/cpu.hpp`, `cpu/cpu.cpp`).
+
+| item | before | patch 0078 | grounds |
+|---|---|---|---|
+| wait of a transfer for the VI (picture) | 0 | 0.83 cycles × `viPicture` (`ViStallAA2`) | +0.44 tick at rest (v100, v101) |
+| data fill, beside drawing / otherwise | 4 / 4 cycles | 5.9 / 4.45 | waits of 2.97 to 3.13 / 2.49 to 2.76 ticks in v101 |
+| instruction fill, beside drawing / otherwise | 6 / 6 cycles | 5.4 / 4.85 | waits of 3.13 / 3.11 ticks in v101 |
+
+- `FillStall` has a new column for the picture of AA mode 2 / 3. The values for AA modes 0 / 1 and for the VI off are unchanged. AA mode 3 has not been measured and takes mode 2's values.
+- Check (the ROM of v101 run again in the model; console − model): the wait beside the RDP is +0.01 / +0.06 / +0.03 / +0.04 tick beside drawing and −0.11 / +0.07 / −0.04 / 0.00 tick without drawing; the difference at rest is now that of the VI off.
+- Games: BAR (logger 227 / 327) and DK64 (7 / 374 / 42) do not change (AA mode 0). The lengths of the MGC parts are −0.2 / +0.1 / +0.6 / −0.3 / +0.9 / −0.8% (0077: −0.2 / 0.0 / +0.6 / −0.3 / +1.0 / −0.8%). A frame's period in MGC is set by the RDP, so a correction on the CPU's side hardly moves it.
+- Harness knobs: `T_FILLSTALLAA2` (four values; `4,4,6,6` = up to 0077), `T_VISTALLAA2` (`0` = up to 0077).
+
+### Parts 3 and 5 of MGC
+v100 and v101 show that the VI's factor, the loss of a CPU transfer and the CPU's wait agree to ±0.7% when BAR's lists run in MGC's VI mode and arrangement. MGC's own lists alone (VI off) agree as well. The first half of part 3 and part 5 are still 1.3% / 0.9% long inside the demo. The candidates left are the terms for the RSP running beside the RDP in MGC's own tasks (in part 3 the RSP runs for 1.44 VI a frame) and how the VI acts on 640-wide write-only triangles. Telling them apart needs MGC's own tasks replayed. MGC keeps its colour buffers and its FIFO in megabytes 6 and 7, so the test ROM has to move from 0x80600000. That is the next piece of work.
+
+## task_timing v102: MGC's own tasks replayed (stopped part-way)
+
+Result: `hw/task_timing_v102_ntsc_001_partial.txt` (part of the rows with the VI off). MGC has three colour buffers (0x500000 / 0x600000 / 0x700000) and the dumped frames draw into 0x500000; the test ROM is linked at 0x80598000.
+
+| dump | RSP's time of the real task, model 0078 − console | dp of the real task | RDP alone | difference inside the demo |
+|---|---|---|---|---|
+| `mgc_c3953` (part 3, frame 200) | 0.0% | +0.8% (the console's two runs, 1644186 / 1737879 ticks, differ by 5.7%) | - | +1.5% |
+| `mgc_c4322` (part 3, frame 350) | 0.0% | +0.95% | - | +1.4% |
+| `mgc_d5988` (part 4) | +0.4% | −0.3% | −0.5% | −0.8% |
+| `mgc_e7790` (part 5, frame 50) | +0.5% | **+2.4%** | **+2.3%** | +1.9% |
+| `mgc_e8247` (part 5, frame 350) | +0.5% | +1.0% | +0.9% | +0.9% |
+| `mgc_f8943` (logo, fade-in) | +0.7% | −0.2% | (stopped) | −0.6% |
+
+- **The differences seen inside the demo show with the same sign and size when the task is replayed alone.** In part 5 they are there on the RDP alone (VI off, no RSP): the cause is the drawing of the list itself, not the audio or the CPU's load. `mgc_p5_5360` of rdp_timing v75 (frame 472, +0.2%) is another frame; the difference is larger early in the part.
+- **The stop**: in `mgc_f8943 q_off_frozen`, with the whole list (212 KiB) written into the FIFO by the RSP alone and the RDP then running by itself, DPC_CURRENT stood at 0x7B70F0 (64% into the list, inside a triangle) with DPC_STATUS 0x160 (pipeline and command buffer busy) for six seconds. The TMEM busy counter had stopped; only the pipeline's counter kept running. The same list ran to its end twice as the real task. The frame is 1234 write-only textured triangles and 261 loads, in the modes of part 5. The cause is not known.
+- v102 saved its result and ended after the timeout, but with the VI off, so nothing showed. task_timing v103 leaves the stopped row out, measures the real tasks first, adds the prefix rows for the lists of part 5 (where in the list the difference arises) and shows its last picture in the console's own VI mode.
+
+## task_timing v103: MGC's tasks replayed (complete) and part 5 taken apart
+
+Result: `hw/task_timing_v103_ntsc_001.txt` (202 runs, no timeout).
+
+### The control, and the first run being faster
+- Control `bar_m2810` (real task, VI off): console 470897 / 470903 ticks (v99: 470742), model 471135 (+0.05%). **The new memory layout does not affect the measurement.**
+- `mgc_c3953`, whose two runs differed by 5.7% in v102: of six runs only the first is 1678828, runs two to six are 1737685 to 1738377 ticks. `mgc_f8943` is also faster in its first run only (1090602 and 1183936). **The model does the same** (1691531 → 1751757, 1087871 → 1181309): after another kind of frame, or right after the start, the first part of the list is drawn with the state the list before left behind (the scissor among others). Inside the demo it is the later runs that apply; the comparison below uses them.
+
+### By task (model 0078 − console, %)
+| dump | real task, VI off | RDP alone, VI off | real task, the demo's VI | RDP alone, the demo's VI | added by the VI (console \| model) |
+|---|---|---|---|---|---|
+| `mgc_c3953` (part 3) | +0.8 | - | +1.25 | - | +3.5 \| +3.9 |
+| `mgc_c4322` (part 3) | +1.0 | - | +1.5 | - | +3.4 \| +3.9 |
+| `mgc_d5988` (part 4) | −0.3 | −0.5 | −0.6 | −0.9 | +4.35 \| +4.1 |
+| `mgc_e7790` (part 5) | **+2.45** | **+2.3** | +2.75 | +2.6 | +3.8 \| +4.1 |
+| `mgc_e8247` (part 5) | +1.1 | +0.9 | +1.3 | +1.1 | +3.8 \| +4.1 |
+| `mgc_f8943` (logo, fade) | −0.2 | - | −0.1 | - | +4.0 \| +4.1 |
+| `mgc_f9136` (logo, still) | −0.6 | - | −0.9 | - | +4.4 \| +4.0 |
+
+- The differences inside the demo (part 3 +1.3%, part 4 −0.3%, part 5 +0.9 to 1.9%, logo −0.8%) are there in the task alone with the VI off; the VI adds within ±0.5 point. The RSP alone is 0.6 to 0.8% long in the model (the RSP's time in the real task 0.0 to +0.5%).
+- The difference of part 5 is in the list on the RDP alone.
+
+### Where in the lists of part 5 (`tools/tt103steps.py`, steps of 32 commands)
+For each kind of triangle the steps' times split into a part per span and a part per pixel (clocks; fit without a constant):
+
+| kind | steps | pixels a span | console | model 0078 | console − model (a triangle) |
+|---|---|---|---|---|---|
+| write-only textured triangles (0x0E, 1-cycle) | 32 | 1.0 to 3.6 | 12.6 a span + 1.45 a pixel | 15.2 + 0.81 | −42 |
+| depth compare + blend (0x0F, 1-cycle) | 10 | 2.8 to 6.3 | 48.8 + 5.04 | 57.9 + 3.66 | −44 |
+| depth compare + depth write (0x0F) | 10 | 3.2 to 6.2 | 50.6 + 2.01 | 56.3 + 1.22 | −22 |
+| blended, wide triangles (0x0E) | 8 | 3.9 to 32 | 44.6 + 1.80 | 46.2 + 1.71 | +11 |
+
+- **The model prices narrow spans of 1 to 3 pixels too high**: too much per span, too little per pixel. The two meet at about 4 pixels, and wider spans agree (the steps of wide triangles are within ±1%).
+- `mgc_e7790` has more than 500 small triangles in a row made of one-pixel spans (some 30 spans and 31 pixels each); there the model is 50 to 118 clocks a triangle, 10 to 17% a step, too high. `mgc_e8247` has 2 to 3.6 pixels a span and a smaller difference. The earlier in the part, the more such slivers, hence the larger difference early in the part inside the demo.
+- The texture loads (146) and the wide triangles agree.
+- A flat deduction per triangle is not taken: the logo frame, 1234 triangles of the same kind (now −0.2 to −0.6%), would become 3% short. What needs correcting is the shape over the span's width.
+
+### Next
+The part per span and the part per pixel are to be measured directly with synthetic spans 1 to 8 pixels wide (640 wide, the demo's modes); the synthetic measurements so far were of wide spans. The model is unchanged.
+
+Output: `rdp_timing/replay_v36/tasks_v103.txt`, `prefix_v103.txt`, `steps_v103.txt`, `tri_v103_0078.log.gz`.
+
+## task_timing v104: synthetic spans of a set width
+
+Result: `hw/task_timing_v104_ntsc_001.txt` (88 runs, no timeout). In the list of the frame `mgc_e7790` the triangles of one mode were rewritten as strips of a set shape, all other triangles removed, and the RDP run alone (`tools/tt104spans.py`).
+
+### Upright strips: clocks a span (console | model 0078)
+| kind | 1 wide | 2 | 3 | 4 | 6 | 8 | 12 |
+|---|---|---|---|---|---|---|---|
+| write-only (x) | 15.3 \| 14.7 | 16.3 \| 15.6 | 17.6 \| 17.9 | 19.2 \| 18.9 | 23.1 \| 22.6 | 25.8 \| 25.7 | 27.0 \| 26.3 |
+| blended (y) | 43.3 \| 43.4 | 48.6 \| 49.4 | 51.0 \| 51.5 | 52.6 \| 52.9 | 54.5 \| 55.0 | 57.3 \| 57.7 | 64.1 \| 63.8 |
+| depth compare + blend (b) | 64.9 \| 66.5 | 72.8 \| 72.6 | 75.2 \| 74.6 | 77.3 \| 76.1 | 81.7 \| 80.5 | 86.2 \| 85.6 | 97.7 \| 95.4 |
+| depth compare + depth write (c) | 55.9 \| 53.9 | 63.2 \| 61.1 | 66.0 \| 64.0 | 66.7 \| 65.2 | 71.3 \| 69.6 | 75.7 \| 73.9 | 86.3 \| 83.7 |
+
+**For strips on whole-pixel boundaries the model is right at every width from 1 to 12** (x and y within 0.8 clock, b within 2.2, c about 2 low throughout). The "too much per span, too little per pixel" inferred from the step fit of v103 does not hold for upright strips.
+
+### The sliver (half a pixel wide, leaning 0.37 pixel a line): clocks a triangle
+| kind | console: sliver | console: strip of 1 | console's difference | model's difference |
+|---|---|---|---|---|
+| x | 370.6 | 459.4 | **−88.8 (−19%)** | −5.8 |
+| y | 1119.2 | 1299.6 | **−180.4 (−14%)** | −13.3 |
+| b | 1751.1 | 1947.0 | **−195.8 (−10%)** | −9.0 |
+| c | 1367.9 | 1676.3 | **−308.4 (−18%)** | −11.5 |
+
+**This is the cause.** On the console a leaning triangle thinner than a pixel is 10 to 19% cheaper than a strip one pixel wide; the model counts it as 30 spans of one pixel and gives it the strip's time. That is the size of the model's excess on the thin triangles of `mgc_e7790` (10 to 17%).
+
+The saving is larger the more memory accesses the mode makes (per line: x 3.0, y 6.0, b 6.5, c 10.3 clocks), which fits lines on which the sliver covers no pixel and no pixel is read or written. Which positions and widths leave a pixel unwritten cannot be told from this one shape.
+
+### Also
+- The list without any triangle (146 loads, state and the clear): console 241532, model 237707 ticks (−1.6%).
+- The real task (`q_off`) runs right after the start in this ROM and differs from v103 (1377492 / 1566459; the model moves the same way, 1539410 / 1651468). The RDP alone (1308695 / 1308753) agrees with v103. That the real task's time depends on the state before it is left for a separate look.
+
+### Next
+task_timing v105 measures upright strips narrower than a pixel with the left edge moved in eighths of a pixel (2 / 4 / 6 / 8 eighths wide × 8 positions). Every line of an upright strip is the same, so it gives directly which positions and widths get a pixel written and what a line without one costs. The model is unchanged.
+
+Output: `rdp_timing/replay_v36/spans_v104.txt`.
+
+## task_timing v105: spans narrower than a pixel; when a pixel is written
+
+> Added 2026-12-01: the wait of v104 to v106 had a defect (section "A defect of the measurement: the wait of v104 to v106"). The two levels of this section and where they fall stand. The write-only values of column 0 (14.2, 15.3) are coarse by 0.4 clock. The values "a triangle" and the fixed costs are measured again in v107.
+
+Result: `hw/task_timing_v105_ntsc_001.txt` (188 runs, no timeout; `tools/tt105sub.py`, `sub_v105.txt`).
+
+### Upright strips: clocks a span (console)
+Rows: the strip's width; columns: its left edge, eighths of a pixel right of a whole pixel.
+
+Write-only (model 0078: 14.8 everywhere):
+
+| width | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| 0.25 pixel | 14.2 | 8.6 | 8.6 | 8.6 | 8.6 | 8.6 | 8.8 | 14.3 |
+| 0.5 pixel | 14.2 | 8.6 | 8.6 | 8.6 | 8.8 | 14.3 | 14.3 | 14.3 |
+| 0.75 pixel | 14.2 | 8.6 | 8.8 | 14.3 | 14.3 | 14.3 | 14.3 | 14.3 |
+| 1 pixel | 15.3 | 14.3 | 14.3 | 14.3 | 14.3 | 14.3 | 14.3 | 14.3 |
+
+Depth compare + depth write (model 0078: 53.8 everywhere):
+
+| width | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| 0.25 pixel | 52.0 | 26.4 | 26.4 | 26.4 | 26.4 | 26.4 | 29.9 | 55.9 |
+| 0.5 pixel | 52.0 | 26.4 | 26.4 | 26.4 | 29.8 | 55.8 | 55.9 | 55.9 |
+| 0.75 pixel | 52.0 | 26.4 | 29.8 | 55.8 | 55.8 | 55.8 | 55.9 | 55.9 |
+| 1 pixel | 55.9 | 55.8 | 55.9 | 55.9 | 55.8 | 55.8 | 55.9 | 55.9 |
+
+**There are two levels. The higher one is reached exactly when a whole pixel position lies between the strip's left edge and its right edge (the right one excluded).** Otherwise no pixel is written and the row takes 0.5 to 0.6 of a one-pixel span. This fits a mode without anti-aliasing writing a pixel only when the pixel's own sample (a whole position on the row's first sub-scanline) is covered.
+
+### Leaning strips (0.37 pixel a line): clocks a triangle (console | model 0078)
+| kind | 0.25 wide | 0.5 | 0.75 | 1 | 2 |
+|---|---|---|---|---|---|
+| write-only | 315.5 \| 436.1 | 370.2 \| 436.1 | 405.6 \| 436.1 | 434.8 \| 436.1 | 468.4 \| 460.9 |
+| blended | 977.3 \| 1287.3 | 1118.4 \| 1287.3 | 1206.6 \| 1286.9 | 1321.4 \| 1286.9 | 1455.9 \| 1470.6 |
+| depth compare + blend | 1586.1 \| 1986.0 | 1750.1 \| 1986.0 | 1854.7 \| 1986.0 | 2001.7 \| 1986.0 | 2168.6 \| 2169.8 |
+| depth compare + depth write | 1104.0 \| 1602.8 | 1369.4 \| 1602.8 | 1532.6 \| 1602.8 | 1723.4 \| 1602.8 | 1886.6 \| 1818.5 |
+
+From the two levels above, the share of rows with a pixel written is 0.34 / 0.65 / 0.85 at 0.25 / 0.5 / 0.75 pixel; a rule that takes the edges in eighths of a pixel (left down, right up) gives 0.375 / 0.625 / 0.875.
+
+### A candidate with the rule (not adopted)
+For 1-cycle triangles without anti-aliasing: when the span on the row's first sub-scanline, its edges in eighths of a pixel, holds no whole pixel position, the row costs 0.60 (write-only, blended) / 0.69 (depth compare + blend) / 0.52 (depth write) of a one-pixel span (`rdp_timing/replay_v36/cand_0079_emptyrow_core.diff`, the harness in `_harness.diff`, knob `T_EMPTYROW`).
+
+| check | patch 0078 | candidate |
+|---|---|---|
+| where the two levels of the upright thin strips fall | no distinction | all as on the console |
+| leaning strips (model − console) | +7 to +45% | −4.4 to +3.2% (−7% for depth write at 1 pixel) |
+| `mgc_e7790`, RDP alone | +2.29% | −0.22% |
+| `mgc_e8247`, RDP alone | +0.88% | −0.71% |
+| `mgc_d5988` (part 4), RDP alone | −0.53% | −1.52% |
+| `mgc_f8943` / `f9136` (logo), real task | −0.22 / −0.56% | −0.60 / −1.03% |
+| **`mgc_c3953` / `c4322` (part 3), real task** | **+0.79 / +0.96%** | **−3.23 / −3.36%** |
+
+The rule itself reproduces the measurement and puts part 5 right, but part 3 becomes 4% short. A frame of part 3 is 4703 small blended triangles without a texture (8.5 lines and spans 7.8 pixels wide on average), each with rows near its corners where no pixel is written. That mode has never been measured directly, and the triangles' own fixed costs were set with the old way of counting (in the strips of v104 the console's fixed part is about 40 clocks above the model's for blended triangles, 15 to 20 with depth). The rule alone upsets that balance.
+
+So the rule and the fixed part per triangle have to be set together. task_timing v106 measures strips in the mode of part 3 and small triangles (with an apex, some with a first row that is not whole). The model stays at 0078.
+
+Output: `rdp_timing/replay_v36/sub_v105.txt`, `model_v105_cand0079.txt`, `model_v103_cand0079.txt`, `cand_0079_emptyrow_core.diff` / `_harness.diff`.
+
+## task_timing v106: strips and small triangles in the mode of part 3
+
+Result: `hw/task_timing_v106_ntsc_001.txt` (68 runs, no timeout; `tools/tt106tri.py`, `tri_v106.txt`). Kind `s` = blended, no texture (the mode of part 3 of the MGC 2011 demo).
+
+| measurement (kind `s`) | console | model 0078 |
+|---|---|---|
+| upright strips of 30 lines, clocks a span (1 / 2 / 3 / 4 / 6 / 8 / 12 pixels wide) | 43.4 / 49.0 / 51.2 / 52.5 / 54.5 / 57.4 / 64.3 | 44.0 / 50.1 / 52.0 / 53.4 / 55.5 / 58.3 / 64.6 |
+| clocks a line from 30 against 8 lines (1 / 4 / 8 pixels) | 44.77 / 53.80 / 58.47 | 46.14 / 55.54 / 60.39 |
+| strips half a pixel wide, clocks a row: holding a pixel position / holding none | 39.0 / 27.1 | 44.0 / 44.0 |
+| leaning strips, clocks a triangle (0.25 / 0.5 / 0.75 / 1 / 2 pixels) | 1001.7 / 1108.2 / 1197.9 / 1333.0 / 1472.7 | 1310.2 x4 / 1494.4 |
+
+- The model is 3% high per line (the same in kind `y`: 44.85 / 54.01 in v104 against 46.27 / 55.78).
+- A row without a written pixel saves 11.9 clocks in kind `s` (39.0 to 27.1).
+- The values "a strip / a triangle", and the fixed cost per triangle taken from them, are touched by the defect of the next section and are measured again in v107.
+
+## A defect of the measurement: the wait of v104 to v106
+
+Rows of v107 with different contents took the same time in the model. The cause was in the test ROM.
+
+- The loop that waits for the DP interrupt can pause between its looks at Cause (added in v95). The pause comes from the row's field `gap` (upper 16 bits = a fixed pause; where they are 0, the lower 16 bits mask a pseudo-random one).
+- The synthetic rows from v104 on keep the strips' parameters in that field, the prefix rows of v97 and v103 (`q_off_pNNNN`) their cut.
+- So in these rows the interrupt was seen late and the time was taken in coarse steps.
+
+| rows | one pause (a round = 1.5 ticks) | effect |
+|---|---|---|
+| `s_none` (the base of v104 to v106) | pseudo-random, up to 7680 rounds | the console's 241508 ticks and the model's 237675 are neighbouring looks, 3840 ticks apart; the model's true value is 237054 |
+| kind `x` on whole pixels (all of v104, `_p0` of v105, `v_x_h08_w08` of v106) | pseudo-random, up to 7688 rounds | 0.4 clock a span on average at 30 lines, 1.6 at 8 lines |
+| leaning strips | 256 to 260 rounds | 1 clock a triangle at most |
+| the triangles `t_*` of v106 | 512 / 1024 rounds | 2 to 3.5 clocks a triangle in `s` and `x`, 6 to 12 in `y` |
+| strips of kinds `y`, `b`, `c`, `s`; `_p1` to `_p7` of v105 | 1 to 116 rounds | the rows themselves are sound |
+| the prefix rows of v103 | pseudo-random, up to the cut | up to 1300 clocks on a step (that analysis was withdrawn with v104) |
+
+What it means:
+
+- **Stands**: everything taken from the difference of two rows of one kind. The two levels of v105 (rows with and without a written pixel) and where they fall, the clocks a line, the growth with the width, the saving of a row without a pixel (5.7 write-only, 11.9 in `s`, 25.6 to 29.5 with depth write).
+- **To be measured again**: every value "a strip" has the base `s_none` in it. The console's true base lies between 237668 and 241508 ticks, 0.6k to 4.5k ticks above the model's: 1.4 to 10 clocks a strip of kind `s`, 4 to 36 of `y`, `b`, `c`. The fixed costs per triangle of v104 and v106 (the console above the model by 21 in `s`, 40 in `y`, 15 in `b`, 20 in `c`) are uncertain by that much.
+- **Not touched**: the rows of whole frames (`q_off`, `q_off_frozen`, `q_game`, ...: `gap` = 0), rdp_timing v75 (another ROM), v89 and before (no pause without a load).
+
+v107 waits without a pause in the synthetic and the prefix rows.
+
+## The triangles of rdp_timing v75 by rows without a written pixel
+
+The 10301 triangles of the MGC lists timed one by one on the console (`hw/v75_ntsc_001.txt`, not touched by the defect) were classed by the number of rows whose first sub-scanline holds no whole pixel position, and model 0078 minus console regressed on it (`rdp_timing/replay_v36/units_v75_emptyrows.txt`).
+
+| kind (count) | 0078 - console | per row without a pixel inside a triangle |
+|---|---|---|
+| blended, no texture (4719; the kind of part 3) | +3.7% | +10.0 |
+| write-only (4001) | +1.7% | +6.6 |
+| blended, textured (1250) | +1.0% | +14.7 |
+| depth compare + blend (173) | +2.5% | +24.2 |
+| depth compare + depth write (158) | +2.2% | +22.5 |
+
+This agrees with the savings measured with strips (5.7 / 11.9 / - / 25.6): the rule holds for the game's own triangles.
+
+## Candidate 2 (not adopted)
+
+`rdp_timing/replay_v36/cand_0079_v2_core.diff` (core, on 0078), `_harness.diff` (knobs `T_EMPTYROW`, `T_BLTRI1`, `T_DEPTHTRI1`).
+
+- In a 1-cycle triangle without anti-aliasing, a row whose first sub-scanline lies above the triangle's top, or whose span on it holds no whole pixel position, is 5.7 / 11.9 / 22.0 / 25.6 clocks cheaper (write-only / blended / depth compare + blend / depth write).
+- A 1-cycle blend-only triangle: fixed cost -27 to -6, 19 more with a texture, 1.5 less a row. A depth triangle: +15 / +20.
+
+| check (model - console) | 0078 | candidate 2 |
+|---|---|---|
+| v75, triangles one by one (the five kinds above) | +3.7 / +1.7 / +1.0 / +2.5 / +2.2% | -0.0 / +0.6 / +0.6 / -0.0 / +0.1% |
+| v106, ten rows of strips of kind `s` | -3.4 to +2.2% | -1.4 to +0.6% |
+| v104, fixed cost of the strips (`y` / `b` / `c`; console -45.9 / -49.1 / -37.3) | -86.5 / -64.5 / -58.5 | -47.3 / -49.9 / -38.9 |
+| **v75, whole lists (six of MGC)** | **+1.2 / -0.2 / -0.4 / -0.6 / +0.2 / -0.1%** | **+0.2 / -0.4 / -2.8 / -1.8 / -1.0 / -0.8%** |
+| **v103, frames (parts 3 / 4 / 5 / logo, VI off)** | **+0.8, +1.0 / -0.3 / +2.5, +1.1 / -0.2, -0.6%** | **-2.0, -1.9 / -1.5 / -0.1, -0.7 / -0.7, -1.2%** |
+| the MGC demo (parts 1 to 5, logo) | -0.2 / +0.1 / +0.6 / -0.3 / +0.9 / -0.8% | -0.4 / 0.0 / -1.0 / -1.3 / -0.6 / -1.4% |
+| DK64 (frames of 2 / 3 / 4+ VI; console 9 / 390 / 25) | 7 / 374 / 42 | 7 / 380 / 37 |
+
+Single triangles and strips come out right, whole lists and the demo 1 to 2% short. It is not adopted for two reasons.
+
+1. The strip values behind the fixed costs are uncertain (the defect above).
+2. The model lacks the difference of the next section.
+
+Two more points of candidate 2 need correcting. It adds the fixed cost of depth triangles to anti-aliased ones too (302 of DK64: +1.1% to +5.9%). The 292 depth-write triangles of DK64 (320 pixels wide) go from -0.5% to -2.2% one by one.
+
+## A whole list takes longer than its triangles one by one
+
+In the console's values of rdp_timing v75, "whole list" minus "sum of the units timed one by one" is larger than in the model.
+
+| list | console: whole - sum | model: whole - sum | difference | a unit |
+|---|---|---|---|---|
+| MGC part 1 (636 units) | 130630 | 124564 | 6066 | 9.5 |
+| MGC part 2 (1851) | 135655 | 120642 | 15013 | 8.1 |
+| MGC part 3 (4911) | 174410 | 124595 | 49815 | 10.1 |
+| MGC part 4 (1939) | 146738 | 124042 | 22696 | 11.7 |
+| MGC part 5 (760) | 132228 | 123800 | 8428 | 11.1 |
+| MGC logo (1486) | 137788 | 123689 | 14099 | 9.5 |
+| BAR, two lists (406 / 1042) | 28351 / 32598 | 25244 / 25507 | 3107 / 7091 | 7.7 / 6.8 |
+| DK64 (1521) | 48000 | 44594 | 3406 | 2.2 |
+
+In clocks. The model's "whole - sum" is the same with candidate 2 (124167 and so on).
+
+- On the console a triangle inside a list takes about 10 clocks (MGC) longer than when it is timed as the second of a pair.
+- Model 0078 matched the whole lists by pricing single units 1 to 4% high; the overpaid thin rows were part of that.
+- The cause is not known yet. The RDP takes up to 30 command words in advance (task_timing v83), so in a list of two units the intake does not fall beside the drawing; in a long list it does. That is the candidate.
+
+## task_timing v107 (contents)
+
+`rdp_timing/task_timing_v107/` (117 rows, 234 runs, VI off).
+
+1. The strips and triangles of v104 to v106 again, waiting without a pause.
+2. Strips whose top / foot lie between two lines: the first row (without its first sub-scanline) and a last row that is not whole.
+3. The same strips and triangles with the list closed up (the No_Ops first, the commands one behind the other) beside the original rows. In the model the difference is 0.0.
+4. The frame's own triangles kind by kind (in their own mode and in the mode of part 3).
+
+The model stays at 0078.
+
+## task_timing v107: the strips again, first and last rows, the list closed up, the frame's own triangles
+
+Result: `hw/task_timing_v107_ntsc_001.txt` (234 runs, no timeout; the two runs of a row differ by 1 clock a strip at most). Analysis: `tools/tt107rows.py`, `tools/tt107strips.py` (output `rows_v107.txt`, `strips_v107.txt`). The wait has no pause.
+
+### Clocks a row and the fixed cost of a strip (from 8 against 30 rows; console | 0078 | 0079)
+| kind | clocks a row (1 / 4 / 8 pixels), console | fixed, console | fixed, 0078 | fixed, 0079 |
+|---|---|---|---|---|
+| write-only | 15.65 / 20.14 / 26.66 | -30 / -29 / -29 | -34 / -50 / -46 | -36 / -40 / -36 |
+| blended (no texture) | 44.76 / 53.80 / 58.47 | -38 / -37 / -28 | -62 / -62 / -61 | -26 / -26 / -25 |
+| blended (textured) | 44.98 / 54.10 / 58.67 | -36 / -33 / -29 | -82 / -82 / -81 | -33 / -33 / -32 |
+| depth compare + blend | 66.67 / 79.11 / 87.62 | -40 / -42 / -32 | -61 / -61 / -60 | -36 / -36 / -35 |
+| depth compare + depth write | 57.20 / 68.08 / 76.77 | -27 / -29 / -21 | -55 / -55 / -53 | -25 / -25 / -24 |
+
+- The clocks a row were right within 3% in 0078 already. What was off is the fixed cost per triangle: 0078 had it 4 to 52 clocks too small.
+- The console's base `s_none` is 240037 ticks (the 241508 used in v104 to v106 was a coarse step).
+
+### Rows without a written pixel
+| kind | a row one pixel wide | half a pixel, holding a pixel position | half a pixel, holding none | top between two rows, difference (4 pixels wide) |
+|---|---|---|---|---|
+| write-only | 15.65 | 14.94 | 9.99 | -14.7 to -15.0 |
+| blended (no texture) | 44.76 | 40.32 | 28.05 | -14.3 to -14.5 (1 pixel wide: -12.9 to -13.2) |
+| depth compare + depth write | 57.20 | 53.28 | 28.05 | -29.1 to -29.5 |
+| blended textured / depth compare + blend | - | - | - | -12.9 / -19.2 |
+
+- **A strip whose top lies 1/4, 2/4 or 3/4 of a row below a whole row is cheaper by the same amount in all three cases:** its first row has no first sub-scanline. 0078 shows no such difference (0 to +6). The rule "a pixel is decided by its sample on the row's first sub-scanline" is now measured for whole rows as well.
+- A foot 1/4 to 3/4 of a row lower adds a row that is not whole; it costs about what a row costs (+47.7 / +53.9 / +19.2 / +65.1 / +81.6; +40.5 only for blended textured). The model is 2 to 5 clocks high (15 for blended textured).
+
+### The list closed up
+| rows | as it was (No_Ops between) | closed up | difference |
+|---|---|---|---|
+| blended (no texture) strips: 8 rows 1 pixel / 4 pixels / 30 rows 4 pixels | 319.9 / 393.7 / 1577.2 | 338.1 / 411.2 / 1595.0 | **+18.3 / +17.6 / +17.7** |
+| the frame's own triangles drawn in that mode (three rows) | 1533.7 / 389.7 / 510.2 | 1547.5 / 404.9 / 524.2 | **+13.8 / +15.1 / +13.9** |
+| strips: write-only / blended textured / depth compare + blend / depth write | 132.1 / 400.3 / 590.5 / 516.2 | 131.2 / 399.8 / 588.5 / 513.9 | -0.9 / -0.5 / -2.1 / -2.3 |
+
+- A triangle without a texture (12 words) followed by 8 to 10 No_Op words is 14 to 18 clocks cheaper than one followed by the next triangle. Only this kind's strips always have No_Ops behind them in the original list (where the texture coefficients were).
+- The strips of the other kinds stand one behind the other in the original list too, so they show no difference: their values are those of triangles in a row.
+- The model has no difference (0.0). A game's list has no No_Ops, so the model is set to the values of triangles in a row.
+
+### The frame's own triangles (clocks a triangle)
+| row (count) | console | 0078 | 0079 |
+|---|---|---|---|
+| write-only slivers (588) | 536.0 | 592.9 (+10.6%) | 559.5 (+4.4%) |
+| the large background triangles (18) | 16882.9 | 16785.7 (-0.6%) | 16790.8 (-0.5%) |
+| blended textured (164) | 3440.3 | 3435.6 (-0.1%) | 3402.2 (-1.1%) |
+| depth compare + blend (191) | 607.4 | 644.2 (+6.1%) | 615.5 (+1.3%) |
+| depth compare + depth write (196) | 642.4 | 676.7 (+5.3%) | 648.8 (+1.0%) |
+| **sum of the five kinds** | **1425183** | **1469908 (+3.1%)** | **1433900 (+0.6%)** |
+| the whole frame - base | 1424941 | 1469079 | 1434011 |
+| slivers / the two kinds of small triangles drawn in the mode of part 3 (list closed up) | 1547.5 / 404.9 / 524.2 | +10.6 / +3.7 / +3.3% | +1.9 / +1.3 / +1.4% |
+
+- On the console too the kinds add up to the whole frame (241 clocks apart).
+- Everything but the triangles (loads, syncs, state commands, the clear) is about 4000 clocks a frame short in the model (base `s_none`: console 240037, model 237030 ticks): 0.2% of the frame, not corrected here.
+
+## Patch 0079: rows without a written pixel and the fixed cost of a triangle
+
+`0079-n64-RDP-rows-without-a-written-pixel-and-the-fixed-c.patch` (`ares/n64/rdp/timing.cpp`, `rdp.hpp`). It applies to 1-cycle triangles without anti-aliasing in a colour image wider than 320 pixels only (where it was measured; the MGC 2011 demo). Everything else behaves as in 0078.
+
+1. A row whose first sub-scanline lies above the triangle's top, or whose span on it (edges in eighths of a pixel) holds no whole pixel position, is 5.7 / 14.0 / 22.0 / 27.0 clocks cheaper (write-only / blended / depth compare + blend / depth write); not a span the depth test hides.
+2. The fixed cost per triangle: blended +36 (+14 more with a texture) and 1.5 less a row; depth compare + blend +25; depth write +30; write-only +10.
+
+| check (model - console) | 0078 | 0079 |
+|---|---|---|
+| frames of v103, VI off (part 3 x2 / part 4 / part 5 x2 / logo x2) | +0.8, +1.0 / -0.3 / +2.5, +1.1 / -0.2, -0.6% | +0.2, +0.3 / -0.4 / +0.5, -0.2 / -0.1, -0.4% |
+| the same frames, VI on | -0.9 to +2.8% | -1.0 to +0.8% |
+| the triangles of v107's frame, summed | +3.1% | +0.6% |
+| whole lists of v75 (six of MGC) | +1.2 / -0.2 / -0.4 / -0.6 / +0.2 / -0.1% | +0.6 / +0.1 / -0.1 / -0.7 / -0.7 / +0.1% |
+| triangles of v75 one by one (five kinds) | +3.7 / +1.7 / +1.0 / +2.5 / +2.2% | +4.2 / +1.5 / +1.0 / +0.8 / +0.7% |
+| strips of v107 (18 rows of 30 lines / 8 rows of 8 lines) | -4.1 to +2.1% / -11.0 to -0.9% | -2.4 to +3.3% / -3.1 to +4.1% |
+| leaning thin strips of v105 (0.25 to 0.75 pixel, four kinds) | +7 to +45% | -2.1 to +11.0% |
+| **the MGC demo, part by part (logger)** | **-0.2 / +0.1 / +0.6 / -0.3 / +0.9 / -0.8%** | **-0.4 / +0.6 / +0.4 / -0.4 / -0.2 / -0.8% (9010 VI against 9011)** |
+| DK64 (frames of 2 / 3 / 4+ VI; console 9 / 390 / 25) | 7 / 374 / 42 | 7 / 375 / 42 |
+| BAR (logger, frames of scenes 1 / 2; console 231 / 325) | 227 / 327 | 227 / 327 |
+
+- Frame by frame the model is now within -0.6 to +0.5% with the VI off (the RDP alone included) and -1.0 to +0.8% with it on (0078: up to +2.8%).
+- That single triangles (v75) come out 1 to 4% high is as it should be: on the console a triangle inside a list takes about 10 clocks longer than timed one by one (section "A whole list takes longer than its triangles one by one"), and the model is set to the lists.
+- Against candidate 2: the scope is limited to images wider than 320 pixels without anti-aliasing; the fixed costs are 10 to 15 clocks higher, from v107 and the whole lists; the savings are 14.0 instead of 11.9 (blended) and 27.0 instead of 25.6 (depth write).
+
+Open:
+
+- A write-only row without a pixel: 11.0 clocks in the model (the least a row takes), 9.99 on the console; the first row of a wide strip is cheaper still on the console (-15 against -5.6).
+- The write-only slivers are 4.4% high; strips of the blended kind without a texture are 12 clocks high against the console's "No_Ops behind" value (a difference of the condition, see the table).
+- Not measured in an image 320 pixels wide (DK64), whose triangles timed one by one do not show the saving.
+- The 4000 clocks a frame of the commands that are not triangles.
+
+## Summary of series v42 (patches 0001 to 0079, 2026-12-01)
+
+Two patches on top of series v41 (0001 to 0077).
+
+| patch | what | from |
+|---|---|---|
+| 0078 | the CPU's cache line transfers in the picture of VI AA mode 2 / 3 | task_timing v100, v101 |
+| 0079 | 1-cycle triangles without anti-aliasing: rows without a written pixel, the fixed cost per triangle | task_timing v103 to v107, rdp_timing v75 |
+
+State at patch 0079:
+
+| | console | model |
+|---|---|---|
+| MGC, length of the parts (logger; parts 1 to 5, logo) | 1413 / 1814 / 2163 / 1813 / 1446 / 362 = 9011 VI | -0.4 / +0.6 / +0.4 / -0.4 / -0.2 / -0.8% (9010 VI) |
+| seven frames of MGC replayed (VI off / on) | - | -0.6 to +0.5% / -1.0 to +0.8% |
+| DK64 (frames of 2 / 3 / 4+ VI) | 9 / 390 / 25 | 7 / 375 / 42 |
+| BAR (logger, frames of scenes 1 / 2) | 231 / 325 | 227 / 327 |
+
+Errors on the test side found and corrected in this series: the miscounted position of the "@" of MGC (corrected after v99) and the wait of v104 to v106 (fixed and measured again in v107).
+
+## Summary of series v41 (patches 0001 to 0077, 2026-11-29)
+
+Three patches were added to series v40 (0001 to 0074).
+
+| patch | what | grounds |
+|---|---|---|
+| 0075 | the cycles the CPU waits for a cache line depend on the kind (data / instruction), on what the RDP is doing and on the VI's region | task_timing v96 |
+| 0076 | the deduction of the charge beside drawing applies in the VI's picture only | task_timing v96 |
+| 0077 | one cycle of wait for a `jr` / `jalr` right after the load of its register | task_timing v97 |
+
+State at patch 0077:
+
+| | console | model |
+|---|---|---|
+| BAR intro (unmodified, frames of the six scenes) | 231 / 329 / 409 / 367 / 347 / 482 = 2165 | 230 / 327 / 400 / 356 / 345 / 476 = 2134 (−1.4%) |
+| dp in BAR (logger, scenes 1 to 6) | - | −0.1 / +0.2 / −0.3 / +0.4 / −0.3 / +1.3% |
+| DK64 (frames of 2 / 3 / 4 and more VI) | 9 / 390 / 25 | 7 / 374 / 42 |
+| MGC "@" (unmodified, from the start of the first part) | 7917 VI | 7937 VI (+20 VI = 0.33 s) |
+| lengths of the MGC parts (logger) | - | −0.2 / 0.0 / +0.6 / −0.3 / +1.0 / −0.8% |
+
+In all three demos the difference per part or scene is around 1%. What is left: the first half of part 3 and part 5 of MGC (+1.3% / +1.0%; the VI mode differs; task_timing v100), the dp of scene 6 of BAR (+1.3%) and the frames of four and more VI in DK64.
+
+## Changes (patches 0001 to 0079, harness 9999)
 
 (`0001` is an independent bug fix: in `ares/n64/rdp/io.cpp` `RDP::readWord`, the DPC_TMEM_BUSY check was written as `if(data == 7)`, a typo that made the
 TMEM busy counter unreadable; it is corrected to `if(address == 7)`.)
@@ -3238,7 +5862,7 @@ TMEM busy counter unreadable; it is corrected to `if(address == 7)`.)
 Files changed by `0002` (the RDP model): `ares/n64/rdp/timing.cpp` (new), `ares/n64/rdp/timing-model.hpp` (new, the console-measured table),
 `rdp.hpp`, `rdp.cpp`, `render.cpp`, `io.cpp`, `serialization.cpp`, `vulkan/vulkan.cpp`, `system/serialization.cpp` (state version v154),
 `n64/CMakeLists.txt`. Files changed by `0003` (CPU stalls): `ares/n64/cpu/cpu.hpp`, `cpu.cpp`, `dcache.cpp`, `recompiler.cpp`.
-All of them have been confirmed to apply as-is to upstream master (a774671d, as of 2026-10-26) (0001 to 0032 with `git am`, 9999 with `git apply`; the resulting trees equal the core and harness work trees).
+All of them have been confirmed to apply as-is to upstream master (a774671d, as of 2026-10-26) (0001 to 0064 with `git am`, 9999 with `git apply`; the resulting trees equal the core and harness work trees).
 `0012` is the model from the v24/v25/v28 sections (Z makes the whole span fail only for spans of 16 px or less, ATOMIC_PRIM at 20 clk/primitive, 1-cycle AA at 3.5 clk/span,
 and `zFailWidth` / `atomicCost` / `aaSpanCost` in `rdp.hpp`), `0013` is the model of the MGC 2011 section (write-only span / triangle costs), `0014` the model of the v33-v35 section (colour/depth in the same megabyte, Load_Tile source stride), `0015` the model of the v36 / MGC-end sections (span width = union of the four sub-scanlines), `0016` the model of the v40 section (the VI slows read-modify-write spans only), `0017` its revert (v40 had been measured with the VI stopped; 0016 and 0017 applied together give series v13), and `9999` is the verification harness (a fixed number, so it does not change from series to series).
 `0007` is the PI timing fix that gets past the MGC 2011 demo's emulator detection (`n64: make cartridge ROM ignore PI accesses faster than a mask ROM can serve`, in `cartridge.hpp` and `pi/device.hpp`), `0008`/`0009` are the models from the v17 to v19 sections above, `0010` is the v20 section's, and `0011` is the v20b section's.
@@ -3307,16 +5931,25 @@ git am 0029-n64-what-a-CPU-cache-line-fill-costs-the-RDP-depends.patch   # rdp_t
 git am 0030-n64-the-losses-per-CPU-cache-line-fill-read-from-DPC.patch   # rdp_timing v72 / v73: the loss table read from DPC_PIPEBUSY, spans blended without depth measured
 git am 0031-n64-the-VI-loads-the-bus-only-while-it-reads-the-pic.patch   # task_timing v26: the VI loads the bus only while it reads the picture (not during vertical blanking)
 git am 0032-n64-the-AI-beside-a-running-graphics-task-texture-lo.patch   # task_timing v26: the AI beside a running task, texture loads from the megabyte the VI shows
+git am 0033-n64-the-depth-test-done-on-a-shadow-of-the-depth-buf.patch   # rdp_timing v61 / v71: the depth test done on a shadow of the depth buffer (no more pass-rate estimate)
+git am 0034-n64-a-CPU-read-of-an-RCP-register-holds-the-RDP-up-n.patch   # task_timing v29: the loss per CPU register read; the loss while the RSP runs (0027) removed
+git am 0035-n64-an-instruction-cache-fill-away-from-the-line-bef.patch   # task_timing v30: an instruction fill away from the line before costs what a data fill costs
+git am 0036-n64-CPU-cache-line-fills-priced-by-the-RDRAM-row-the.patch   # task_timing v31 to v38: CPU cache fills priced by the 2 KiB row of the RDRAM
+git am 0037-n64-what-an-SP-DMA-transfer-takes-and-what-it-costs-.patch   # task_timing v39 to v44: SP DMA durations, the RSP's work beside a transfer
+git am 0038-n64-a-triangle-row-walked-all-the-way-round-at-the-s.patch   # task_timing v45 to v48: a triangle row walked all the way round at the scissor's edge
+git am 0039-n64-the-first-and-last-rows-of-a-triangle-and-the-sp.patch   # task_timing v49, rdp_timing v75: the first and last rows of a triangle, the spans' constants
 # Build as usual (cmake -B build && cmake --build build)
 ```
 
-`9999` is the headless verification harness (`headless/`, plus counting, dumping and environment-variable knobs on the core side), and is not meant for upstream (apply it on top of 0032 with `git apply`).
+`9999` is the headless verification harness (`headless/`, plus counting, dumping and environment-variable knobs on the core side), and is not meant for upstream (apply it on top of 0035 with `git apply`).
 It removes the GUI (hiro/desktop-ui) from the top-level CMake and links only the N64 core, and
 `headless <rom> <number of VI frames> --watch ADDR[:fmt] --save/--load/--poke ...` lets you observe RAM
 (it is for analysis in a Linux environment without a GUI).
 
 ## Caveats and remaining issues
 
+- (Added 2026-11-27) What is left after series v36: item 5 of "Patches 0049 to 0057".
+- (Added 2026-11-25) Left after series v35: fills are 2 to 3% short with the VI on, the read pointer's fetch-ahead of 23 to 32 words is not modelled, BAR's first / next scene 226 / 231 and 319 / 325, DK64's frames of 4 VI and more 41 / 25. "Yield request to yielded 32% short" and "audio task -4.6%" (left after series v34) are settled by 0047 / 0048.
 - (added 2026-11-09) The **games' triangles costing 5-12% more than synthetic ones**: v36-v38 rule out placement, texture orientation, rows
   outside the scissor, zero-width rows, edge slope, snapping, size class, drawing order and adjacency (the excess is a constant over each list).
   v39 also measured partial depth failure (pixels failing individually save the console nothing; only runs of 16 or more pixels or whole spans

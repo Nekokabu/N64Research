@@ -1,0 +1,63 @@
+From ccb10aa697e7aa8d123973ce4c7bcc53dd6ad596 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Mon, 23 Nov 2026 09:57:20 +0900
+Subject: [PATCH 42/77] n64: a halted RSP does not run ahead of the CPU, and
+ advances a cycle at a time while a DMA transfer runs (cpu_timing v22)
+
+A halted RSP advanced its thread 128 clocks at a time. It was therefore up to 127
+clocks (64 CPU cycles) ahead of the CPU, and an SP DMA transfer the CPU started
+while it was halted - how every microcode and its data get into the RSP - was over
+that much before its time, or, when shorter than the lead, that much after it. How
+much depended on the phase of the 128-clock steps against the CPU.
+
+cpu_timing v22 on the console (the CPU writes the length register and reads
+SP_STATUS in a loop until no transfer is busy, as osSpTaskLoad does; eight runs
+behind empty loops of different lengths; ticks of Count):
+
+                      console                 before              now
+  read 64 bytes       33 / 47 (by RDRAM row)  31, 32 or 45        45
+  read 208 bytes      60 / 61                 31 to 58            58
+  read 1024 bytes     144 / 148               124 to 151          151
+  read 4096 bytes     493 / 494               469 to 496          495
+  write 64 bytes      33                      32 to 58            32
+  write 1024 bytes    141 / 143               111 to 138          138
+
+The console's values are the same in every run; the model's moved by one or two
+polls (13 ticks each) with the length of the loop before. A halted RSP now steps
+up to the thread it follows and no further, and three clocks (one RSP cycle) at a
+time while a transfer is busy. What is left is finer than a poll: the console's
+polls are 14.0 ticks apart, the model's 13.25, and the transfers' own length from
+the CPU's side is known to a poll only (cpu_timing v23 measures both).
+
+Games (harness): Beetle Adventure Racing intro 228 / 319 frames, Donkey Kong 64
+deltas 13 / 370 / 40, MGC 2011 "@" -3 VI - as before the change within a frame.
+---
+ ares/n64/rsp/rsp.cpp | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/ares/n64/rsp/rsp.cpp b/ares/n64/rsp/rsp.cpp
+index df8446a6..347f371f 100644
+--- a/ares/n64/rsp/rsp.cpp
++++ b/ares/n64/rsp/rsp.cpp
+@@ -35,9 +35,15 @@ auto RSP::main() -> void {
+     auto clock = Thread::clock;
+ 
+     if(status.halted) {
+-      step(128);
+-      profile.cycles += 128;
+-      profile.haltedCycles += 128;
++      //a halted RSP idles up to 128 clocks at a time, but never past the thread it follows, and one cycle at a time
++      //while a DMA transfer runs: stepping 128 clocks it was up to 127 clocks ahead, and a transfer the CPU started
++      //was over that much before its time (or, shorter than the lead, that much after), as the phase had it
++      u32 clocks = 128;
++      if(dma.busy.any()) clocks = 3;
++      else if(-Thread::clock < 128) clocks = -Thread::clock;
++      step(clocks);
++      profile.cycles += clocks;
++      profile.haltedCycles += clocks;
+     } else {
+       instruction();
+     }
+-- 
+2.43.0
+

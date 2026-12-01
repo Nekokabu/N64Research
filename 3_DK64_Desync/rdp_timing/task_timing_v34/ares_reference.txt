@@ -1,0 +1,553 @@
+# task_timing v34 - a game's RSP graphics task (F3DEX2, display list, RDRAM image dumped from ares) replayed on the console; v22: and its SP DMA transfers alone beside the RDP; v23: the VI checked to be running, the RSP merely busy beside the RDP; v24: DP_END writes and output written in place
+# tv_type	NTSC
+# memory_size	8388608
+# runs_per_case	3
+# T lines: dump, vi (game = the dumped VI registers; vi_off), cpu (idle = polling; chase = 16 dependent line fills per poll), run, t_sp (COP0 ticks from SP go to RSP halt; 46.875 MHz, 1 VI = 781250), t_dp (to the DP interrupt), t_end (RSP halted and RDP idle), DP interrupts, DPC_CLOCK (counters cleared at start; wraps at 2^24), chase loads, DPC_CURRENT at the end, DPC_STATUS when the RSP halted
+# cpu column suffixes: +bigfifo = the OSTask output FIFO moved to a 1 MiB buffer at 0x500000 (the RSP never waits for the RDP; both run free); +bigfifo+frozen = the same with the RDP frozen while the RSP runs (t_sp = the RSP alone), then unfrozen with the counters cleared (t_dp/t_end/clock = the RDP alone, measured from the unfreeze)
+# U lines (v21): dump, vi, cpu, run, ticks to the first DPC_END write, ticks before the RSP halted during which DPC_CURRENT == DPC_END (the RDP had fetched all the RSP had handed over), DPC_END writes seen, FIFO wraps, bytes handed over, bytes fetched
+# TR lines (v21, last run of each condition): dump, vi, cpu, samples, then every 15625 ticks (1/50 VI): bytes the RSP has handed over (DPC_END) / bytes the RDP has fetched (DPC_CURRENT), both followed through the wraps of the 8 KiB FIFO by the CPU's polling loop
+# v22: cpu column suffixes +replay / +replay_neutral / +replay_skip = the task run with the 1 MiB FIFO and the RDP frozen, then the RDP unfrozen (counters cleared) together with a small microcode that repeats the task's SP DMA transfers from a table (address, length, direction, pause since the previous transfer; recorded in the series v20 harness): +replay at the task's own addresses (its output, which went to 0x500000 onward, is written 0x80000 further on), +replay_neutral all of them in 64 KiB at 480000, +replay_skip the pauses and the table's own DMAs (3 KiB each) without the transfers. For these rows t_sp = the replay's duration and the last column = the RSP alone (ticks) of the run that made the list
+# bar_s1716: 773 transfers in the table (184 of them writes to 0x5xxxxx), table 12288 bytes
+# bar_s1727: 749 transfers in the table (180 of them writes to 0x5xxxxx), table 9216 bytes
+# bar_s1772: 1200 transfers in the table (484 of them writes to 0x5xxxxx), table 15360 bytes
+# v24: the table the microcode reads is at 758D60. cpu column suffixes +replay_dpend = as +replay, and after each of the task's output writes the microcode writes DP_END (the value it already has); +replay_inplace = the output writes go where the task put them (each is first read, then written back, so the list stays as it is); +replay_pairref = the same read + write pairs 0x80000 further on (the reference for +replay_inplace)
+# E lines (v24, last run of +bigfifo): dump, vi, count, then the first 64 stretches during which DPC_CURRENT == DPC_END before the RSP halted (the RDP waits for the RSP): ticks at its start : its length in ticks : bytes the RDP had fetched (the U line's second number is the sum of all of them)
+# VI registers after display_close (VI off): 00003302 00000000 00000008 00000002 00000046 03E52239 0000020D 00000C15 0C150C15 00000000 00230203 000E0204 00000400 00000400
+# v25: the vi column = what the VI shows and whether the AI plays: game = v24's row (the game's CTRL / WIDTH / X_SCALE, our status picture); game_own = the VI showing what it showed in the game (the dumped VI_ORIGIN); game_own_allregs = all the dumped VI registers; game_colour = the frame buffer the task draws into; game_z = the depth buffer (0x3DAA80); game_mb5 = 0x580280 (nothing there); game_mb0 = 0x040280 (the megabyte of the game's output FIFO); +ai = the AI playing silence at 22047 Hz from 0x07EB10 / 0x07F590 / 0x080010 (1472 bytes each, as the game). Only the game's own 8 KiB FIFO with the CPU polling. Three more columns at the end of a T line: DPC_TMEM, DPC_PIPEBUSY, DPC_BUFBUSY
+# v26: the +ai rows come after all the others (v25 lost the VI on the console after its first AI condition), the AI plays out before its DMA is switched off, two more attempts to start the VI (5, 6: after a libdragon display_init / display_close). Five more columns: VI probe after the run, VI_CTRL and VI_ORIGIN read back before the run, VI_V_CURRENT then and 1 ms later
+# v27: the vi column ends in _l<half-line> when the task was started on that half-line of the VI's field (waiting for VI_V_CURRENT just before the go); the picture is half-lines 37 to 511. The game starts its task near half-line 44
+# v28: the VI is not switched off and on around the runs any more. Phase 0: every task with the VI off (as libdragon's display_close leaves it). Then the VI is switched on once, during the vertical blanking (the console's timings, the game's CTRL / WIDTH / X_SCALE), and stays on: before a run VI_ORIGIN is set to what the game showed (written on half-line 516), after it back to the status picture. The probe is taken on half-lines 100 to 170 (inside the picture). Every VI row starts on a half-line (_l<n>). The VI interrupt is masked after display_close (libdragon's handler would write VI_H_VIDEO = 0 on every interrupt). _quiet = the polling loop reads SP_STATUS, MI_INTR and AI_STATUS only (no DPC_END / DPC_CURRENT; no U / TR line). The last two columns of a T line: VI_V_CURRENT after the probe and at the go. attempts 0 = the probe before the run was below 1.02 x the VI-off value: ignore the row
+# v34: waits without a register read; the VI on, start on half-line 44, the AI playing. cpu column idle = the game's 8 KiB FIFO, the load until the RSP is done (t_sp); idle+bigfifo+frozen = 1 MiB FIFO at 0x500000, the RDP frozen while the RSP runs (no load; t_sp), then the RDP alone with the load (t_dp). Load (the vi column's suffix): _d16@<m> / _d4112@<m> = data cache line fills 16 / 4112 bytes apart through megabyte m (4lo = 0x400000 to 0x47FFFF). vi column before the suffix: game_own+ai_l44 = as v30 to v33; +dma4 / +dma7 = beside the RDP alone the RSP reads 64 bytes by DMA about every 150 cycles from 0x480000 / 0x780000 on, 4112 bytes further each time; game_own+ai4_l44 = the AI plays from 0x4F0000; vi4+ai_l44 = the VI shows 0x4C0280. L lines: dump, vi, cpu, run, rounds until the RSP was done, rounds beside the RDP alone (one fill per round)
+# status picture (what the VI shows between the runs) at 733540, chase buffer at 723330
+# v23: the last two columns of a T line = VI probe (ticks of 4096 dependent line fills before the run; 88775 with the VI off) and the attempts needed to get the VI running (0 = it could NOT be confirmed running: ignore the row). cpu column suffix +rsp_spin = as +replay_skip, but the RSP runs an empty loop for as long as the task ran (no transfer at all)
+# VI switch-on attempt 1: probe 105713 (off 88775)
+# VI registers after the switch-on: 00003012 00733540 00000140 00000002 000000C4 03E52239 0000020D 00000C15 0C150C15 006C02EC 00230203 000E0204 00000200 00000400
+# VI switched on: running (attempts 1)
+# bar_s1716: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 0030EA60/7128 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FE988 vi_ctrl 00003012 origin 001DAA80 width 320
+# start bar_s1716 game_own+ai_l44 
+T	bar_s1716	game_own+ai_l44	idle	0	524871	573435	573559	1	1520771	80638	1040888	000004E8	104291	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44	idle	0	80638	0
+T	bar_s1716	game_own+ai_l44	idle	1	525061	573529	573570	1	1521470	80704	1040888	000004E8	103749	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44	idle	1	80704	0
+T	bar_s1716	game_own+ai_l44	idle	2	525054	573523	573564	1	1521461	80703	1040888	000004E8	103749	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44	idle	2	80703	0
+# start bar_s1716 game_own+ai_l44_d16@4 
+T	bar_s1716	game_own+ai_l44_d16@4	idle	0	636560	689709	689777	1	1676071	18565	1040888	000004E8	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@4	idle	0	18565	0
+T	bar_s1716	game_own+ai_l44_d16@4	idle	1	636559	689638	689679	1	1676387	18565	1040888	000004E8	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@4	idle	1	18565	0
+T	bar_s1716	game_own+ai_l44_d16@4	idle	2	636557	689676	689717	1	1676438	18568	1040888	000004E8	103749	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@4	idle	2	18568	0
+# start bar_s1716 game_own+ai_l44_d16@0 
+T	bar_s1716	game_own+ai_l44_d16@0	idle	0	647847	701462	701530	1	1691675	18901	1040888	000004E8	104101	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@0	idle	0	18901	0
+T	bar_s1716	game_own+ai_l44_d16@0	idle	1	647794	701419	701460	1	1692027	18900	1040888	000004E8	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@0	idle	1	18900	0
+T	bar_s1716	game_own+ai_l44_d16@0	idle	2	647785	701409	701450	1	1692050	18900	1040888	000004E8	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@0	idle	2	18900	0
+# start bar_s1716 game_own+ai_l44_d16@1 
+T	bar_s1716	game_own+ai_l44_d16@1	idle	0	672137	724432	724497	1	1722251	19630	1040888	000004E8	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@1	idle	0	19630	0
+T	bar_s1716	game_own+ai_l44_d16@1	idle	1	672199	724424	724465	1	1722691	19631	1040888	000004E8	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@1	idle	1	19631	0
+T	bar_s1716	game_own+ai_l44_d16@1	idle	2	672147	724411	724452	1	1722675	19623	1040888	000004E8	103749	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@1	idle	2	19623	0
+# start bar_s1716 game_own+ai_l44_d16@2 
+T	bar_s1716	game_own+ai_l44_d16@2	idle	0	787270	845059	845128	1	1883106	23289	1040888	000004E8	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@2	idle	0	23289	0
+T	bar_s1716	game_own+ai_l44_d16@2	idle	1	787445	845204	845245	1	1883745	23300	1040888	000004E8	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@2	idle	1	23300	0
+T	bar_s1716	game_own+ai_l44_d16@2	idle	2	787333	845131	845172	1	1883649	23296	1040888	000004E8	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@2	idle	2	23296	0
+# start bar_s1716 game_own+ai_l44_d16@3 
+T	bar_s1716	game_own+ai_l44_d16@3	idle	0	721171	770563	770628	1	1783858	21154	1040888	000004E8	104101	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@3	idle	0	21154	0
+T	bar_s1716	game_own+ai_l44_d16@3	idle	1	721126	770492	770533	1	1784178	21154	1040888	000004E8	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@3	idle	1	21154	0
+T	bar_s1716	game_own+ai_l44_d16@3	idle	2	721086	770491	770532	1	1784069	21149	1040888	000004E8	103821	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@3	idle	2	21149	0
+# start bar_s1716 game_own+ai_l44_d4112@4 
+T	bar_s1716	game_own+ai_l44_d4112@4	idle	0	737114	788209	788277	1	1807085	21678	1040888	000004E8	104299	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@4	idle	0	21678	0
+T	bar_s1716	game_own+ai_l44_d4112@4	idle	1	737122	788190	788231	1	1807578	21679	1040888	000004E8	103878	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@4	idle	1	21679	0
+T	bar_s1716	game_own+ai_l44_d4112@4	idle	2	737138	788286	788327	1	1807705	21679	1040888	000004E8	103877	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@4	idle	2	21679	0
+# start bar_s1716 game_own+ai_l44_d4112@0 
+T	bar_s1716	game_own+ai_l44_d4112@0	idle	0	749013	801708	801776	1	1825265	22072	1040888	000004E8	104130	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@0	idle	0	22072	0
+T	bar_s1716	game_own+ai_l44_d4112@0	idle	1	749050	801718	801759	1	1825653	22075	1040888	000004E8	103821	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@0	idle	1	22075	0
+T	bar_s1716	game_own+ai_l44_d4112@0	idle	2	749076	801784	801825	1	1825848	22073	1040888	000004E8	103730	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@0	idle	2	22073	0
+# start bar_s1716 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	0	246874	536333	536480	1	715376	37906	5308808	000000AA	104101	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	0	37906	82502
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	1	246816	536380	536499	1	715403	37906	5308808	000000AA	103717	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	1	37906	82514
+T	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	2	246879	536380	536500	1	715403	37907	5308808	000000AA	103911	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44	idle+bigfifo+frozen	2	37907	82514
+# start bar_s1716 game_own+ai_l44_d16@4lo +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	0	246875	658756	659281	1	879217	37902	5308808	000000AA	104227	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	0	37902	19636
+T	bar_s1716	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	1	246887	658755	659253	1	879180	37908	5308808	000000AA	103852	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	1	37908	19636
+T	bar_s1716	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	2	246873	658755	659253	1	879181	37906	5308808	000000AA	103962	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	2	37906	19636
+# start bar_s1716 game_own+ai_l44_d4112@4lo +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	0	246886	767979	768438	1	1024746	37908	5308808	000000AA	104334	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	0	37908	23118
+T	bar_s1716	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	1	246823	767979	768414	1	1024714	37907	5308808	000000AA	103937	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	1	37907	23118
+T	bar_s1716	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	2	246816	767981	768416	1	1024717	37906	5308808	000000AA	103963	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	2	37906	23118
+# start bar_s1716 game_own+ai_l44_d16@1 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_d16@1	idle+bigfifo+frozen	0	246809	698649	699174	1	932408	37905	5308808	000000AA	104381	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@1	idle+bigfifo+frozen	0	37905	20826
+T	bar_s1716	game_own+ai_l44_d16@1	idle+bigfifo+frozen	1	246879	698649	699146	1	932371	37907	5308808	000000AA	103966	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@1	idle+bigfifo+frozen	1	37907	20826
+T	bar_s1716	game_own+ai_l44_d16@1	idle+bigfifo+frozen	2	246816	698649	699147	1	932371	37906	5308808	000000AA	103924	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@1	idle+bigfifo+frozen	2	37906	20826
+# start bar_s1716 game_own+ai_l44_d16@2 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_d16@2	idle+bigfifo+frozen	0	246816	830918	831444	1	1108767	37906	5308808	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@2	idle+bigfifo+frozen	0	37906	25008
+T	bar_s1716	game_own+ai_l44_d16@2	idle+bigfifo+frozen	1	246810	830918	831416	1	1108730	37905	5308808	000000AA	103749	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@2	idle+bigfifo+frozen	1	37905	25008
+T	bar_s1716	game_own+ai_l44_d16@2	idle+bigfifo+frozen	2	246816	830919	831416	1	1108731	37906	5308808	000000AA	103749	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@2	idle+bigfifo+frozen	2	37906	25008
+# start bar_s1716 game_own+ai_l44_d16@3 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_d16@3	idle+bigfifo+frozen	0	246816	749636	750095	1	1000289	37906	5308808	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@3	idle+bigfifo+frozen	0	37906	22508
+T	bar_s1716	game_own+ai_l44_d16@3	idle+bigfifo+frozen	1	246879	749635	750070	1	1000256	37907	5308808	000000AA	103749	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@3	idle+bigfifo+frozen	1	37907	22508
+T	bar_s1716	game_own+ai_l44_d16@3	idle+bigfifo+frozen	2	246817	749636	750071	1	1000256	37906	5308808	000000AA	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@3	idle+bigfifo+frozen	2	37906	22508
+# start bar_s1716 game_own+ai_l44_d16@0 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44_d16@0	idle+bigfifo+frozen	0	246886	658755	659280	1	879217	37908	5308808	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@0	idle+bigfifo+frozen	0	37908	19636
+T	bar_s1716	game_own+ai_l44_d16@0	idle+bigfifo+frozen	1	246810	658756	659254	1	879181	37905	5308808	000000AA	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@0	idle+bigfifo+frozen	1	37905	19636
+T	bar_s1716	game_own+ai_l44_d16@0	idle+bigfifo+frozen	2	246874	658756	659253	1	879180	37906	5308808	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44_d16@0	idle+bigfifo+frozen	2	37906	19636
+# start bar_s1716 game_own+ai_l44+dma4 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44+dma4	idle+bigfifo+frozen	0	246867	628830	628986	1	838833	37905	5308808	000000AA	104101	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4	idle+bigfifo+frozen	0	37905	96737
+T	bar_s1716	game_own+ai_l44+dma4	idle+bigfifo+frozen	1	246867	628829	628968	1	838740	37905	5308808	000000AA	103748	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4	idle+bigfifo+frozen	1	37905	96737
+T	bar_s1716	game_own+ai_l44+dma4	idle+bigfifo+frozen	2	246873	628830	628968	1	838740	37906	5308808	000000AA	103748	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4	idle+bigfifo+frozen	2	37906	96737
+# start bar_s1716 game_own+ai_l44+dma4_d16@4lo +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	0	246886	755355	755899	1	1008085	37908	5308808	000000AA	104101	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	0	37908	18626
+T	bar_s1716	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	1	246810	755324	755835	1	1007987	37905	5308808	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	1	37905	18625
+T	bar_s1716	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	2	246873	755345	755866	1	1008028	37906	5308808	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	2	37906	18626
+# start bar_s1716 game_own+ai_l44+dma4_d4112@4lo +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	0	246809	876699	877309	1	1169980	37905	5308808	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	0	37905	21644
+T	bar_s1716	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	1	246873	876705	877288	1	1169939	37906	5308808	000000AA	103789	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	1	37906	21644
+T	bar_s1716	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	2	246880	876708	877291	1	1169943	37907	5308808	000000AA	103966	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	2	37907	21644
+# start bar_s1716 game_own+ai_l44+dma7 +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44+dma7	idle+bigfifo+frozen	0	246873	628830	628996	1	838777	37906	5308808	000000AA	104158	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7	idle+bigfifo+frozen	0	37906	96737
+T	bar_s1716	game_own+ai_l44+dma7	idle+bigfifo+frozen	1	246816	628829	628968	1	838740	37906	5308808	000000AA	103914	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7	idle+bigfifo+frozen	1	37906	96737
+T	bar_s1716	game_own+ai_l44+dma7	idle+bigfifo+frozen	2	246886	628842	628981	1	838757	37908	5308808	000000AA	103795	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7	idle+bigfifo+frozen	2	37908	96739
+# start bar_s1716 game_own+ai_l44+dma7_d16@4lo +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	0	246810	755330	755950	1	1008154	37905	5308808	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	0	37905	18627
+T	bar_s1716	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	1	246880	755361	755796	1	1007948	37907	5308808	000000AA	103780	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	1	37907	18628
+T	bar_s1716	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	2	246810	755334	755930	1	1008115	37905	5308808	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	2	37905	18627
+# start bar_s1716 game_own+ai_l44+dma7_d4112@4lo +bigfifo+frozen
+T	bar_s1716	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	0	246809	876704	877315	1	1169987	37905	5308808	000000AA	104292	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	0	37905	21645
+T	bar_s1716	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	1	246810	876781	877364	1	1170040	37905	5308808	000000AA	103912	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	1	37905	21649
+T	bar_s1716	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	2	246880	876772	877355	1	1170027	37907	5308808	000000AA	103928	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	2	37907	21649
+# start bar_s1716 game_own+ai4_l44 +bigfifo+frozen
+T	bar_s1716	game_own+ai4_l44	idle+bigfifo+frozen	0	246867	536380	536527	1	715440	37905	5308808	000000AA	104343	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai4_l44	idle+bigfifo+frozen	0	37905	82514
+T	bar_s1716	game_own+ai4_l44	idle+bigfifo+frozen	1	246887	536380	536499	1	715403	37908	5308808	000000AA	103956	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai4_l44	idle+bigfifo+frozen	1	37908	82514
+T	bar_s1716	game_own+ai4_l44	idle+bigfifo+frozen	2	246809	536380	536499	1	715403	37905	5308808	000000AA	103950	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai4_l44	idle+bigfifo+frozen	2	37905	82514
+# start bar_s1716 game_own+ai4_l44_d16@4lo +bigfifo+frozen
+T	bar_s1716	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	0	246810	658730	659255	1	879182	37905	5308808	000000AA	104312	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	0	37905	19636
+T	bar_s1716	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	1	246810	658730	659228	1	879146	37905	5308808	000000AA	103958	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	1	37905	19636
+T	bar_s1716	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	2	246810	658730	659228	1	879146	37905	5308808	000000AA	103968	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1716	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	2	37905	19636
+# start bar_s1716 vi4+ai_l44 +bigfifo+frozen
+T	bar_s1716	vi4+ai_l44	idle+bigfifo+frozen	0	246880	533435	533582	1	711514	37907	5308808	000000AA	104246	1	0	0	0	103304	3012	4C0280	188	44
+L	bar_s1716	vi4+ai_l44	idle+bigfifo+frozen	0	37907	82061
+T	bar_s1716	vi4+ai_l44	idle+bigfifo+frozen	1	246817	533435	533554	1	711477	37906	5308808	000000AA	103748	1	0	0	0	103304	3012	4C0280	188	44
+L	bar_s1716	vi4+ai_l44	idle+bigfifo+frozen	1	37906	82061
+T	bar_s1716	vi4+ai_l44	idle+bigfifo+frozen	2	246810	533435	533555	1	711477	37905	5308808	000000AA	103748	1	0	0	0	103305	3012	4C0280	188	44
+L	bar_s1716	vi4+ai_l44	idle+bigfifo+frozen	2	37905	82061
+# start bar_s1716 vi4+ai_l44_d16@4lo +bigfifo+frozen
+T	bar_s1716	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	0	246810	695234	695759	1	927855	37905	5308808	000000AA	104101	1	0	0	0	103157	3012	4C0280	188	44
+L	bar_s1716	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	0	37905	20724
+T	bar_s1716	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	1	246880	695234	695732	1	927817	37907	5308808	000000AA	103748	1	0	0	0	103156	3012	4C0280	188	44
+L	bar_s1716	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	1	37907	20724
+T	bar_s1716	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	2	246874	695234	695731	1	927818	37906	5308808	000000AA	103748	1	0	0	0	103156	3012	4C0280	188	44
+L	bar_s1716	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	2	37906	20724
+# bar_s1727: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 00300000/6832 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FF5E8 vi_ctrl 00003012 origin 00200280 width 320
+# start bar_s1727 game_own+ai_l44 
+T	bar_s1727	game_own+ai_l44	idle	0	440939	485758	485827	1	1403960	67771	1047400	000000E8	104132	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle	0	67771	0
+T	bar_s1727	game_own+ai_l44	idle	1	441010	485838	485879	1	1404547	67773	1047400	000000E8	103748	1	0	0	0	103304	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle	1	67773	0
+T	bar_s1727	game_own+ai_l44	idle	2	441022	485850	485891	1	1404565	67775	1047400	000000E8	103748	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle	2	67775	0
+# start bar_s1727 game_own+ai_l44_d16@4 
+T	bar_s1727	game_own+ai_l44_d16@4	idle	0	538721	588910	588978	1	1541637	15659	1047400	000000E8	104101	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@4	idle	0	15659	0
+T	bar_s1727	game_own+ai_l44_d16@4	idle	1	538611	588809	588850	1	1541949	15656	1047400	000000E8	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@4	idle	1	15656	0
+T	bar_s1727	game_own+ai_l44_d16@4	idle	2	538685	588843	588884	1	1541994	15657	1047400	000000E8	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@4	idle	2	15657	0
+# start bar_s1727 game_own+ai_l44_d16@0 
+T	bar_s1727	game_own+ai_l44_d16@0	idle	0	548165	598860	598929	1	1554873	15943	1047400	000000E8	104101	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@0	idle	0	15943	0
+T	bar_s1727	game_own+ai_l44_d16@0	idle	1	548204	598868	598909	1	1555329	15945	1047400	000000E8	103748	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@0	idle	1	15945	0
+T	bar_s1727	game_own+ai_l44_d16@0	idle	2	548217	598841	598882	1	1555293	15940	1047400	000000E8	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@0	idle	2	15940	0
+# start bar_s1727 game_own+ai_l44_d16@1 
+T	bar_s1727	game_own+ai_l44_d16@1	idle	0	674699	729754	729819	1	1729383	19710	1047400	000000E8	104101	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@1	idle	0	19710	0
+T	bar_s1727	game_own+ai_l44_d16@1	idle	1	674688	729753	729794	1	1729797	19715	1047400	000000E8	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@1	idle	1	19715	0
+T	bar_s1727	game_own+ai_l44_d16@1	idle	2	674562	729627	729668	1	1729629	19707	1047400	000000E8	103749	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@1	idle	2	19707	0
+# start bar_s1727 game_own+ai_l44_d16@2 
+T	bar_s1727	game_own+ai_l44_d16@2	idle	0	568659	620368	620436	1	1583517	16551	1047400	000000E8	104101	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@2	idle	0	16551	0
+T	bar_s1727	game_own+ai_l44_d16@2	idle	1	568712	620431	620472	1	1583903	16556	1047400	000000E8	103868	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@2	idle	1	16556	0
+T	bar_s1727	game_own+ai_l44_d16@2	idle	2	568688	620446	620487	1	1583852	16553	1047400	000000E8	103922	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@2	idle	2	16553	0
+# start bar_s1727 game_own+ai_l44_d16@3 
+T	bar_s1727	game_own+ai_l44_d16@3	idle	0	610781	664850	664918	1	1642853	17807	1047400	000000E8	104126	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@3	idle	0	17807	0
+T	bar_s1727	game_own+ai_l44_d16@3	idle	1	610857	664895	664936	1	1643217	17809	1047400	000000E8	103896	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@3	idle	1	17809	0
+T	bar_s1727	game_own+ai_l44_d16@3	idle	2	610766	664844	664885	1	1643220	17804	1047400	000000E8	103823	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@3	idle	2	17804	0
+# start bar_s1727 game_own+ai_l44_d4112@4 
+T	bar_s1727	game_own+ai_l44_d4112@4	idle	0	625588	680523	680592	1	1663721	18251	1047400	000000E8	104129	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@4	idle	0	18251	0
+T	bar_s1727	game_own+ai_l44_d4112@4	idle	1	625487	680391	680432	1	1664027	18244	1047400	000000E8	103749	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@4	idle	1	18244	0
+T	bar_s1727	game_own+ai_l44_d4112@4	idle	2	625525	680430	680471	1	1664005	18242	1047400	000000E8	103779	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@4	idle	2	18242	0
+# start bar_s1727 game_own+ai_l44_d4112@0 
+T	bar_s1727	game_own+ai_l44_d4112@0	idle	0	637237	692812	692880	1	1680033	18595	1047400	000000E8	104161	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@0	idle	0	18595	0
+T	bar_s1727	game_own+ai_l44_d4112@0	idle	1	637185	692769	692810	1	1680314	18598	1047400	000000E8	103880	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@0	idle	1	18598	0
+T	bar_s1727	game_own+ai_l44_d4112@0	idle	2	637178	692723	692764	1	1680325	18593	1047400	000000E8	103840	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@0	idle	2	18593	0
+# start bar_s1727 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	0	236863	450443	450590	1	600858	36366	5307392	000000AA	104306	1	0	0	0	103304	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	0	36366	69293
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	1	236799	450444	450563	1	600821	36365	5307392	000000AA	103959	1	0	0	0	103304	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	1	36365	69293
+T	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	2	236807	450443	450562	1	600821	36366	5307392	000000AA	103934	1	0	0	0	103304	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44	idle+bigfifo+frozen	2	36366	69293
+# start bar_s1727 game_own+ai_l44_d16@4lo +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	0	236877	559901	560426	1	747411	36368	5307392	000000AA	104289	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	0	36368	16688
+T	bar_s1727	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	1	236864	559901	560398	1	747374	36366	5307392	000000AA	103965	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	1	36366	16688
+T	bar_s1727	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	2	236800	559900	560398	1	747373	36365	5307392	000000AA	103965	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	2	36365	16688
+# start bar_s1727 game_own+ai_l44_d4112@4lo +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	0	236806	660230	660755	1	881183	36366	5307392	000000AA	104363	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	0	36366	19680
+T	bar_s1727	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	1	236806	660230	660728	1	881146	36366	5307392	000000AA	103966	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	1	36366	19680
+T	bar_s1727	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	2	236806	660230	660727	1	881146	36366	5307392	000000AA	103833	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	2	36366	19680
+# start bar_s1727 game_own+ai_l44_d16@1 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_d16@1	idle+bigfifo+frozen	0	236806	716621	717080	1	956268	36366	5307392	000000AA	104101	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@1	idle+bigfifo+frozen	0	36366	21409
+T	bar_s1727	game_own+ai_l44_d16@1	idle+bigfifo+frozen	1	236863	716618	717053	1	956233	36366	5307392	000000AA	103748	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@1	idle+bigfifo+frozen	1	36366	21409
+T	bar_s1727	game_own+ai_l44_d16@1	idle+bigfifo+frozen	2	236806	716621	717056	1	956237	36366	5307392	000000AA	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@1	idle+bigfifo+frozen	2	36366	21409
+# start bar_s1727 game_own+ai_l44_d16@2 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_d16@2	idle+bigfifo+frozen	0	236799	594236	594762	1	793191	36365	5307392	000000AA	104101	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@2	idle+bigfifo+frozen	0	36365	17712
+T	bar_s1727	game_own+ai_l44_d16@2	idle+bigfifo+frozen	1	236799	594236	594734	1	793155	36365	5307392	000000AA	103748	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@2	idle+bigfifo+frozen	1	36365	17712
+T	bar_s1727	game_own+ai_l44_d16@2	idle+bigfifo+frozen	2	236806	594236	594734	1	793154	36366	5307392	000000AA	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@2	idle+bigfifo+frozen	2	36366	17712
+# start bar_s1727 game_own+ai_l44_d16@3 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_d16@3	idle+bigfifo+frozen	0	236800	643027	643552	1	858246	36365	5307392	000000AA	104101	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@3	idle+bigfifo+frozen	0	36365	19167
+T	bar_s1727	game_own+ai_l44_d16@3	idle+bigfifo+frozen	1	236800	643028	643525	1	858209	36365	5307392	000000AA	103748	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@3	idle+bigfifo+frozen	1	36365	19167
+T	bar_s1727	game_own+ai_l44_d16@3	idle+bigfifo+frozen	2	236870	643027	643525	1	858209	36367	5307392	000000AA	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@3	idle+bigfifo+frozen	2	36367	19167
+# start bar_s1727 game_own+ai_l44_d16@0 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44_d16@0	idle+bigfifo+frozen	0	236876	559901	560426	1	747410	36368	5307392	000000AA	104101	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@0	idle+bigfifo+frozen	0	36368	16688
+T	bar_s1727	game_own+ai_l44_d16@0	idle+bigfifo+frozen	1	236863	559901	560399	1	747374	36366	5307392	000000AA	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@0	idle+bigfifo+frozen	1	36366	16688
+T	bar_s1727	game_own+ai_l44_d16@0	idle+bigfifo+frozen	2	236857	559901	560398	1	747373	36365	5307392	000000AA	103748	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44_d16@0	idle+bigfifo+frozen	2	36365	16688
+# start bar_s1727 game_own+ai_l44+dma4 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44+dma4	idle+bigfifo+frozen	0	236806	528086	528233	1	704426	36366	5307392	000000AA	104101	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4	idle+bigfifo+frozen	0	36366	81238
+T	bar_s1727	game_own+ai_l44+dma4	idle+bigfifo+frozen	1	236870	528086	528206	1	704390	36367	5307392	000000AA	103748	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4	idle+bigfifo+frozen	1	36367	81238
+T	bar_s1727	game_own+ai_l44+dma4	idle+bigfifo+frozen	2	236800	528092	528212	1	704399	36365	5307392	000000AA	103748	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4	idle+bigfifo+frozen	2	36365	81239
+# start bar_s1727 game_own+ai_l44+dma4_d16@4lo +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	0	236800	647193	647804	1	863971	36365	5307392	000000AA	104101	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	0	36365	15824
+T	bar_s1727	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	1	236863	647193	647776	1	863922	36366	5307392	000000AA	103837	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	1	36366	15824
+T	bar_s1727	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	2	236870	647202	647785	1	863935	36367	5307392	000000AA	103938	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	2	36367	15824
+# start bar_s1727 game_own+ai_l44+dma4_d4112@4lo +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	0	236876	749875	750420	1	1000780	36368	5307392	000000AA	104142	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	0	36368	18475
+T	bar_s1727	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	1	236800	749885	750405	1	1000747	36365	5307392	000000AA	103899	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	1	36365	18477
+T	bar_s1727	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	2	236806	749914	750359	1	1000699	36366	5307392	000000AA	103823	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	2	36366	18478
+# start bar_s1727 game_own+ai_l44+dma7 +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44+dma7	idle+bigfifo+frozen	0	236806	528092	528239	1	704435	36366	5307392	000000AA	104114	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7	idle+bigfifo+frozen	0	36366	81239
+T	bar_s1727	game_own+ai_l44+dma7	idle+bigfifo+frozen	1	236806	528086	528206	1	704390	36366	5307392	000000AA	103720	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7	idle+bigfifo+frozen	1	36366	81238
+T	bar_s1727	game_own+ai_l44+dma7	idle+bigfifo+frozen	2	236870	528086	528205	1	704390	36367	5307392	000000AA	103757	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7	idle+bigfifo+frozen	2	36367	81238
+# start bar_s1727 game_own+ai_l44+dma7_d16@4lo +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	0	236877	647202	647813	1	863985	36368	5307392	000000AA	104252	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	0	36368	15824
+T	bar_s1727	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	1	236806	647202	647794	1	863947	36366	5307392	000000AA	103925	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	1	36366	15824
+T	bar_s1727	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	2	236870	647158	647742	1	863890	36367	5307392	000000AA	103959	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	2	36367	15821
+# start bar_s1727 game_own+ai_l44+dma7_d4112@4lo +bigfifo+frozen
+T	bar_s1727	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	0	236799	749936	750556	1	1000962	36365	5307392	000000AA	104359	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	0	36365	18481
+T	bar_s1727	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	1	236864	749969	750404	1	1000759	36366	5307392	000000AA	103978	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	1	36366	18482
+T	bar_s1727	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	2	236869	749959	750404	1	1000759	36367	5307392	000000AA	103944	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	2	36367	18482
+# start bar_s1727 game_own+ai4_l44 +bigfifo+frozen
+T	bar_s1727	game_own+ai4_l44	idle+bigfifo+frozen	0	236877	450444	450591	1	600858	36368	5307392	000000AA	104372	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai4_l44	idle+bigfifo+frozen	0	36368	69293
+T	bar_s1727	game_own+ai4_l44	idle+bigfifo+frozen	1	236800	450443	450563	1	600821	36365	5307392	000000AA	103950	1	0	0	0	103305	3012	200280	188	44
+L	bar_s1727	game_own+ai4_l44	idle+bigfifo+frozen	1	36365	69293
+T	bar_s1727	game_own+ai4_l44	idle+bigfifo+frozen	2	236800	450443	450563	1	600821	36365	5307392	000000AA	103943	1	0	0	0	103304	3012	200280	188	44
+L	bar_s1727	game_own+ai4_l44	idle+bigfifo+frozen	2	36365	69293
+# start bar_s1727 game_own+ai4_l44_d16@4lo +bigfifo+frozen
+T	bar_s1727	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	0	236807	559901	560426	1	747411	36366	5307392	000000AA	104145	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	0	36366	16688
+T	bar_s1727	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	1	236869	559901	560398	1	747374	36367	5307392	000000AA	103749	1	0	0	0	103157	3012	200280	188	44
+L	bar_s1727	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	1	36367	16688
+T	bar_s1727	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	2	236877	559901	560398	1	747374	36368	5307392	000000AA	103748	1	0	0	0	103156	3012	200280	188	44
+L	bar_s1727	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	2	36368	16688
+# start bar_s1727 vi4+ai_l44 +bigfifo+frozen
+T	bar_s1727	vi4+ai_l44	idle+bigfifo+frozen	0	236870	449735	449882	1	599913	36367	5307392	000000AA	104101	1	0	0	0	103304	3012	4C0280	188	44
+L	bar_s1727	vi4+ai_l44	idle+bigfifo+frozen	0	36367	69184
+T	bar_s1727	vi4+ai_l44	idle+bigfifo+frozen	1	236876	449735	449855	1	599877	36368	5307392	000000AA	103748	1	0	0	0	103305	3012	4C0280	188	44
+L	bar_s1727	vi4+ai_l44	idle+bigfifo+frozen	1	36368	69184
+T	bar_s1727	vi4+ai_l44	idle+bigfifo+frozen	2	236800	449735	449854	1	599877	36365	5307392	000000AA	103748	1	0	0	0	103305	3012	4C0280	188	44
+L	bar_s1727	vi4+ai_l44	idle+bigfifo+frozen	2	36365	69184
+# start bar_s1727 vi4+ai_l44_d16@4lo +bigfifo+frozen
+T	bar_s1727	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	0	236863	593433	593958	1	792120	36366	5307392	000000AA	104101	1	0	0	0	103157	3012	4C0280	188	44
+L	bar_s1727	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	0	36366	17688
+T	bar_s1727	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	1	236800	593433	593930	1	792083	36365	5307392	000000AA	103748	1	0	0	0	103156	3012	4C0280	188	44
+L	bar_s1727	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	1	36365	17688
+T	bar_s1727	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	2	236863	593433	593930	1	792083	36366	5307392	000000AA	103748	1	0	0	0	103156	3012	4C0280	188	44
+L	bar_s1727	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	2	36366	17688
+# bar_s1772: OSTask type 1 flags 0 boot 80019760/208 ucode 00019830/4096 data 00021350/2048 stack 0003E5D0/1024 output_buff 000FDF80 size_ptr 00100000 dl 0030EA60/7496 yield 00049B10/3072; sp_pc 00000000 dpc_current 000FE408 vi_ctrl 00003012 origin 001DAA80 width 320
+# start bar_s1772 game_own+ai_l44 
+T	bar_s1772	game_own+ai_l44	idle	0	1202686	1241213	1241281	1	2411235	184954	1043880	000000E8	104133	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle	0	184954	0
+T	bar_s1772	game_own+ai_l44	idle	1	1202622	1241138	1241179	1	2411617	184953	1043880	000000E8	103749	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle	1	184953	0
+T	bar_s1772	game_own+ai_l44	idle	2	1202622	1241098	1241139	1	2411563	184953	1043880	000000E8	103749	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle	2	184953	0
+# start bar_s1772 game_own+ai_l44_d16@4 
+T	bar_s1772	game_own+ai_l44_d16@4	idle	0	1461193	1504015	1504080	1	2761761	43147	1043880	000004E8	104101	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@4	idle	0	43147	0
+T	bar_s1772	game_own+ai_l44_d16@4	idle	1	1461199	1503990	1504031	1	2762178	43150	1043880	000004E8	103748	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@4	idle	1	43150	0
+T	bar_s1772	game_own+ai_l44_d16@4	idle	2	1461247	1503999	1504040	1	2762154	43152	1043880	000004E8	103748	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@4	idle	2	43152	0
+# start bar_s1772 game_own+ai_l44_d16@0 
+T	bar_s1772	game_own+ai_l44_d16@0	idle	0	1488376	1528660	1528725	1	2794595	43966	1043880	000004E8	104101	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@0	idle	0	43966	0
+T	bar_s1772	game_own+ai_l44_d16@0	idle	1	1488336	1528673	1528714	1	2795026	43966	1043880	000004E8	103748	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@0	idle	1	43966	0
+T	bar_s1772	game_own+ai_l44_d16@0	idle	2	1488359	1528657	1528698	1	2795005	43962	1043880	000004E8	103748	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@0	idle	2	43962	0
+# start bar_s1772 game_own+ai_l44_d16@1 
+T	bar_s1772	game_own+ai_l44_d16@1	idle	0	1537275	1576800	1576868	1	2858579	45587	1043880	000000E8	104262	1	0	0	0	103173	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@1	idle	0	45587	0
+T	bar_s1772	game_own+ai_l44_d16@1	idle	1	1537191	1576649	1576690	1	2858751	45584	1043880	000000E8	103927	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@1	idle	1	45584	0
+T	bar_s1772	game_own+ai_l44_d16@1	idle	2	1537243	1576741	1576782	1	2858945	45581	1043880	000000E8	103877	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@1	idle	2	45581	0
+# start bar_s1772 game_own+ai_l44_d16@2 
+T	bar_s1772	game_own+ai_l44_d16@2	idle	0	1831521	1884063	1884131	1	3268375	54427	1043880	000004E8	104174	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@2	idle	0	54427	0
+T	bar_s1772	game_own+ai_l44_d16@2	idle	1	1831655	1884167	1884208	1	3268960	54433	1043880	000004E8	103780	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@2	idle	1	54433	0
+T	bar_s1772	game_own+ai_l44_d16@2	idle	2	1831501	1884052	1884093	1	3268771	54426	1043880	000004E8	103805	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@2	idle	2	54426	0
+# start bar_s1772 game_own+ai_l44_d16@3 
+T	bar_s1772	game_own+ai_l44_d16@3	idle	0	1653472	1702894	1702963	1	3026952	49117	1043880	000004E8	104101	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@3	idle	0	49117	0
+T	bar_s1772	game_own+ai_l44_d16@3	idle	1	1653422	1702853	1702894	1	3027379	49115	1043880	000004E8	103736	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@3	idle	1	49115	0
+T	bar_s1772	game_own+ai_l44_d16@3	idle	2	1653463	1702854	1702895	1	3027381	49115	1043880	000004E8	103716	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@3	idle	2	49115	0
+# start bar_s1772 game_own+ai_l44_d4112@4 
+T	bar_s1772	game_own+ai_l44_d4112@4	idle	0	1696829	1747157	1747225	1	3085757	50407	1043880	000004E8	104246	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@4	idle	0	50407	0
+T	bar_s1772	game_own+ai_l44_d4112@4	idle	1	1696895	1747193	1747234	1	3086252	50412	1043880	000004E8	103871	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@4	idle	1	50412	0
+T	bar_s1772	game_own+ai_l44_d4112@4	idle	2	1696786	1747123	1747164	1	3086266	50409	1043880	000004E8	103811	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@4	idle	2	50409	0
+# start bar_s1772 game_own+ai_l44_d4112@0 
+T	bar_s1772	game_own+ai_l44_d4112@0	idle	0	1729116	1779964	1780032	1	3129319	51373	1043880	000004E8	104343	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@0	idle	0	51373	0
+T	bar_s1772	game_own+ai_l44_d4112@0	idle	1	1729111	1779929	1779970	1	3129754	51372	1043880	000004E8	103946	1	0	0	0	103173	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@0	idle	1	51372	0
+T	bar_s1772	game_own+ai_l44_d4112@0	idle	2	1729154	1780012	1780053	1	3129939	51372	1043880	000004E8	103912	1	0	0	0	103172	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@0	idle	2	51372	0
+# start bar_s1772 game_own+ai_l44 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	0	412175	1180875	1181021	1	1574765	63337	5417832	000000AA	104334	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	0	63337	181667
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	1	412181	1180874	1180994	1	1574729	63338	5417832	000000AA	103950	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	1	63338	181667
+T	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	2	412118	1180875	1180994	1	1574729	63337	5417832	000000AA	103943	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44	idle+bigfifo+frozen	2	63337	181667
+# start bar_s1772 game_own+ai_l44_d16@4lo +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	0	412188	1445740	1446265	1	1928530	63339	5417832	000000AA	104362	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	0	63339	43344
+T	bar_s1772	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	1	412188	1445741	1446238	1	1928493	63339	5417832	000000AA	103878	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	1	63339	43344
+T	bar_s1772	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	2	412118	1445740	1446238	1	1928493	63337	5417832	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@4lo	idle+bigfifo+frozen	2	63337	43344
+# start bar_s1772 game_own+ai_l44_d4112@4lo +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	0	412188	1691626	1692151	1	2256377	63339	5417832	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	0	63339	50914
+T	bar_s1772	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	1	412111	1691629	1692127	1	2256345	63336	5417832	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	1	63336	50914
+T	bar_s1772	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	2	412174	1691626	1692123	1	2256340	63337	5417832	000000AA	103749	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d4112@4lo	idle+bigfifo+frozen	2	63337	50914
+# start bar_s1772 game_own+ai_l44_d16@1 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_d16@1	idle+bigfifo+frozen	0	412194	1523724	1524183	1	2032407	63340	5417832	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@1	idle+bigfifo+frozen	0	63340	45798
+T	bar_s1772	game_own+ai_l44_d16@1	idle+bigfifo+frozen	1	412175	1523725	1524160	1	2032375	63337	5417832	000000AA	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@1	idle+bigfifo+frozen	1	63337	45798
+T	bar_s1772	game_own+ai_l44_d16@1	idle+bigfifo+frozen	2	412188	1523721	1524156	1	2032370	63339	5417832	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@1	idle+bigfifo+frozen	2	63339	45798
+# start bar_s1772 game_own+ai_l44_d16@2 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_d16@2	idle+bigfifo+frozen	0	412118	1833185	1833710	1	2445123	63337	5417832	000000AA	104101	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@2	idle+bigfifo+frozen	0	63337	55136
+T	bar_s1772	game_own+ai_l44_d16@2	idle+bigfifo+frozen	1	412124	1833183	1833680	1	2445083	63338	5417832	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@2	idle+bigfifo+frozen	1	63338	55136
+T	bar_s1772	game_own+ai_l44_d16@2	idle+bigfifo+frozen	2	412188	1833185	1833683	1	2445086	63339	5417832	000000AA	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@2	idle+bigfifo+frozen	2	63339	55136
+# start bar_s1772 game_own+ai_l44_d16@3 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_d16@3	idle+bigfifo+frozen	0	412111	1646516	1647041	1	2196230	63336	5417832	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@3	idle+bigfifo+frozen	0	63336	49569
+T	bar_s1772	game_own+ai_l44_d16@3	idle+bigfifo+frozen	1	412188	1646512	1647010	1	2196189	63339	5417832	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@3	idle+bigfifo+frozen	1	63339	49569
+T	bar_s1772	game_own+ai_l44_d16@3	idle+bigfifo+frozen	2	412112	1646515	1647013	1	2196193	63336	5417832	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@3	idle+bigfifo+frozen	2	63336	49569
+# start bar_s1772 game_own+ai_l44_d16@0 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44_d16@0	idle+bigfifo+frozen	0	412181	1445740	1446265	1	1928529	63338	5417832	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@0	idle+bigfifo+frozen	0	63338	43344
+T	bar_s1772	game_own+ai_l44_d16@0	idle+bigfifo+frozen	1	412175	1445740	1446237	1	1928493	63337	5417832	000000AA	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@0	idle+bigfifo+frozen	1	63337	43344
+T	bar_s1772	game_own+ai_l44_d16@0	idle+bigfifo+frozen	2	412188	1445740	1446238	1	1928493	63339	5417832	000000AA	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44_d16@0	idle+bigfifo+frozen	2	63339	43344
+# start bar_s1772 game_own+ai_l44+dma4 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44+dma4	idle+bigfifo+frozen	0	412182	1383408	1383555	1	1844856	63338	5417832	000000AA	104190	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4	idle+bigfifo+frozen	0	63338	212826
+T	bar_s1772	game_own+ai_l44+dma4	idle+bigfifo+frozen	1	412188	1383395	1383533	1	1844827	63339	5417832	000000AA	103950	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4	idle+bigfifo+frozen	1	63339	212824
+T	bar_s1772	game_own+ai_l44+dma4	idle+bigfifo+frozen	2	412188	1383395	1383533	1	1844827	63339	5417832	000000AA	103890	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4	idle+bigfifo+frozen	2	63339	212824
+# start bar_s1772 game_own+ai_l44+dma4_d16@4lo +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	0	412112	1661163	1661774	1	2215933	63336	5417832	000000AA	104173	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	0	63336	41040
+T	bar_s1772	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	1	412188	1661150	1661734	1	2215866	63339	5417832	000000AA	103824	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	1	63339	41042
+T	bar_s1772	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	2	412181	1661169	1661743	1	2215878	63338	5417832	000000AA	103717	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4_d16@4lo	idle+bigfifo+frozen	2	63338	41040
+# start bar_s1772 game_own+ai_l44+dma4_d4112@4lo +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	0	412188	1935124	1935744	1	2581226	63339	5417832	000000AA	104101	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	0	63339	47740
+T	bar_s1772	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	1	412175	1935164	1935747	1	2581229	63337	5417832	000000AA	103773	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	1	63337	47745
+T	bar_s1772	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	2	412125	1935137	1935720	1	2581181	63338	5417832	000000AA	103914	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma4_d4112@4lo	idle+bigfifo+frozen	2	63338	47742
+# start bar_s1772 game_own+ai_l44+dma7 +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44+dma7	idle+bigfifo+frozen	0	412118	1383408	1383574	1	1844881	63337	5417832	000000AA	104305	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7	idle+bigfifo+frozen	0	63337	212826
+T	bar_s1772	game_own+ai_l44+dma7	idle+bigfifo+frozen	1	412188	1383388	1383526	1	1844818	63339	5417832	000000AA	103975	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7	idle+bigfifo+frozen	1	63339	212823
+T	bar_s1772	game_own+ai_l44+dma7	idle+bigfifo+frozen	2	412117	1383408	1383528	1	1844819	63337	5417832	000000AA	103950	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7	idle+bigfifo+frozen	2	63337	212826
+# start bar_s1772 game_own+ai_l44+dma7_d16@4lo +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	0	412124	1661202	1661822	1	2215997	63338	5417832	000000AA	104372	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	0	63338	41044
+T	bar_s1772	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	1	412118	1661165	1661748	1	2215898	63337	5417832	000000AA	103928	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	1	63337	41043
+T	bar_s1772	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	2	412112	1661132	1661715	1	2215841	63336	5417832	000000AA	103981	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7_d16@4lo	idle+bigfifo+frozen	2	63336	41040
+# start bar_s1772 game_own+ai_l44+dma7_d4112@4lo +bigfifo+frozen
+T	bar_s1772	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	0	412112	1935186	1935797	1	2581297	63336	5417832	000000AA	104378	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	0	63336	47747
+T	bar_s1772	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	1	412118	1935191	1935783	1	2581265	63337	5417832	000000AA	103956	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	1	63337	47745
+T	bar_s1772	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	2	412187	1935152	1935736	1	2581215	63339	5417832	000000AA	103748	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai_l44+dma7_d4112@4lo	idle+bigfifo+frozen	2	63339	47744
+# start bar_s1772 game_own+ai4_l44 +bigfifo+frozen
+T	bar_s1772	game_own+ai4_l44	idle+bigfifo+frozen	0	412181	1180874	1181021	1	1574766	63338	5417832	000000AA	104101	1	0	0	0	103304	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai4_l44	idle+bigfifo+frozen	0	63338	181667
+T	bar_s1772	game_own+ai4_l44	idle+bigfifo+frozen	1	412118	1180874	1180994	1	1574729	63337	5417832	000000AA	103748	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai4_l44	idle+bigfifo+frozen	1	63337	181667
+T	bar_s1772	game_own+ai4_l44	idle+bigfifo+frozen	2	412174	1180875	1180994	1	1574729	63337	5417832	000000AA	103748	1	0	0	0	103305	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai4_l44	idle+bigfifo+frozen	2	63337	181667
+# start bar_s1772 game_own+ai4_l44_d16@4lo +bigfifo+frozen
+T	bar_s1772	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	0	412188	1445741	1446266	1	1928530	63339	5417832	000000AA	104101	1	0	0	0	103156	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	0	63339	43344
+T	bar_s1772	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	1	412175	1445740	1446238	1	1928493	63337	5417832	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	1	63337	43344
+T	bar_s1772	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	2	412181	1445740	1446238	1	1928493	63338	5417832	000000AA	103748	1	0	0	0	103157	3012	1DAA80	188	44
+L	bar_s1772	game_own+ai4_l44_d16@4lo	idle+bigfifo+frozen	2	63338	43344
+# start bar_s1772 vi4+ai_l44 +bigfifo+frozen
+T	bar_s1772	vi4+ai_l44	idle+bigfifo+frozen	0	412181	1177540	1177687	1	1570320	63338	5417832	000000AA	104101	1	0	0	0	103305	3012	4C0280	188	44
+L	bar_s1772	vi4+ai_l44	idle+bigfifo+frozen	0	63338	181154
+T	bar_s1772	vi4+ai_l44	idle+bigfifo+frozen	1	412117	1177540	1177660	1	1570283	63337	5417832	000000AA	103748	1	0	0	0	103304	3012	4C0280	188	44
+L	bar_s1772	vi4+ai_l44	idle+bigfifo+frozen	1	63337	181154
+T	bar_s1772	vi4+ai_l44	idle+bigfifo+frozen	2	412188	1177540	1177659	1	1570283	63339	5417832	000000AA	103748	1	0	0	0	103305	3012	4C0280	188	44
+L	bar_s1772	vi4+ai_l44	idle+bigfifo+frozen	2	63339	181154
+# start bar_s1772 vi4+ai_l44_d16@4lo +bigfifo+frozen
+T	bar_s1772	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	0	412181	1520398	1520857	1	2027971	63338	5417832	000000AA	104102	1	0	0	0	103156	3012	4C0280	188	44
+L	bar_s1772	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	0	63338	45688
+T	bar_s1772	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	1	412181	1520398	1520833	1	2027940	63338	5417832	000000AA	103749	1	0	0	0	103156	3012	4C0280	188	44
+L	bar_s1772	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	1	63338	45688
+T	bar_s1772	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	2	412111	1520402	1520837	1	2027945	63336	5417832	000000AA	103748	1	0	0	0	103157	3012	4C0280	188	44
+L	bar_s1772	vi4+ai_l44_d16@4lo	idle+bigfifo+frozen	2	63336	45688

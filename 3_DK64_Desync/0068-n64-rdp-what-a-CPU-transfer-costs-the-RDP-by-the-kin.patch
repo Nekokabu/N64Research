@@ -1,0 +1,165 @@
+From c792025abc59cfec153d92d831c081082ba64fea Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sat, 28 Nov 2026 19:12:45 +0900
+Subject: [PATCH 68/77] n64/rdp: what a CPU transfer costs the RDP, by the kind
+ of drawing in work (task_timing v84, v85)
+
+Patch 0062 charged a cache line fill beside any triangle or rectangle the same. task_timing v84 on the console (the
+RDP alone on lists of the Beetle Adventure Racing intro with one kind of drawing kept: large triangles, small
+triangles, rectangles, none; a data fill in the row used last, one in another row, an instruction fill; VI off and
+the games' VI; three lists, 240 runs) gives, by regression over the rows, console - model in clocks a fill:
+
+                                loads, state  large tri.  small tri.  fill rect.  texture rect.
+  data fill, VI off                -0.21        -0.15       +2.24       +1.51        -5.16
+  data fill, another row, VI off   -0.21        -0.38       +2.43       +1.93        -5.02
+  instruction fill, VI off         -0.05        +0.16       +1.42       +0.62        -4.80
+  data fill, games' VI             +0.01        -0.38       +1.86       +1.76        -5.29
+  data fill, another row, VI       -0.08        -0.85       +2.07       +1.73        -5.38
+  instruction fill, games' VI      +0.03        -0.33       +0.82       +0.06        -3.90
+
+task_timing v85 measures the kinds directly (the list behind 30 Sync_Pipe words, so that the frozen RDP's 30 words
+hold nothing of the game's list; the loads taken out; fill and texture rectangles in rows of their own; 288 runs).
+Rows with texture rectangles and state commands only: 0.80 / 0.88 clocks a data fill with the VI off where the model
+had 3.99 / 4.35, 4.77 / 4.70 against 7.18 / 7.38 with the games' VI - about what a fill costs beside loads. Rows
+with fill rectangles: 5.47 / 4.31 / 5.55 against 4.34 / 3.80 / 4.40.
+
+Changes:
+  - the record of the command in work carries its kind (a triangle of more than 8 lines, a smaller one, a fill
+    rectangle, a texture rectangle);
+  - a texture rectangle counts as no drawing for a CPU transfer (the charge of a load or a state command);
+  - cpuKind: clocks more for a fill beside a kind of drawing: data -0.3 / +1.3 / +1.6 (large triangle, small
+    triangle, fill rectangle), instruction -0.1 / +0.6 / +0.6. The regression's +2.2 for small triangles overshoots
+    when applied to the command in work (the rows come out 0.6 to 1.0 low); 1.3 gives them;
+  - cpuIdle 1.55, 1.45 -> 1.3, 1.3 and cpuIdleVi 11.4, 5.1 -> 12.0, 5.5: with the fill rectangles dearer, the
+    screen clear in the rows "without drawing" (patch 0067) takes more of their loss.
+
+model - console, rms over the rows with a load, clocks a transfer:
+  task_timing v84 (90 rows)                                     0.57 -> 0.32
+  task_timing v85, the rows with fill rectangles, texture
+    rectangles, loads and the whole lists (48 rows)             1.44 -> 0.76
+  task_timing v72 / v73 (24 / 36 rows)                          0.27 / 0.31 -> 0.28 / 0.29
+
+Not covered: beside syncs and state commands alone a data fill costs 0.5 clocks (VI off; the model 1.7), and the
+triangles of task_timing v85 fail the depth test (no clear before them): there a fill costs 1.7 to 1.9 clocks beside
+large triangles and the triangles take 12 to 28% less time than the model's.
+
+Games: unmodified Beetle Adventure Racing intro 2138 frames (2134, console 2165); with the logger 230 / 324 frames in
+scenes 1 / 2 (230 / 323, console 231 / 325); Donkey Kong 64 frames of 2 / 3 / 4 and more VI 7 / 375 / 43 (4 / 382 / 39,
+console 9 / 391 / 25), RDP +0.1%, RSP +0.6% (+0.3%, +0.6%); MGC 2011 "@" +3 VI (+8).
+---
+ ares/n64/rdp/rdp.hpp    | 15 +++++++++++++--
+ ares/n64/rdp/timing.cpp | 33 +++++++++++++++++++++++++--------
+ 2 files changed, 38 insertions(+), 10 deletions(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 50c96d18..fc85478f 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -96,6 +96,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+   auto timingPlacement(s32 row) -> f64;
+   auto timingAudio(u32 address) -> void;
+   auto timingDelay(f64 cycles) -> void;
++  auto timingKind() -> u32;
+   auto timingDrawing() -> bool;
+ 
+   //serialization.cpp
+@@ -228,7 +229,16 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //1.72 / 2.24 2.17 1.90, another row 6.32 6.11 5.44 / 6.14 6.06 5.73, the game's VI 5.96 6.67 5.93 / 6.24 6.19 6.05
+     //and 10.85 11.34 10.76 / 11.01 10.95 10.74; instructions, VI off 2.37 2.20 1.74 / 2.24 2.16 1.87, 8 KiB on 7.06
+     //6.72 6.47 / 6.87 6.80 6.55, the game's VI 4.50 4.14 3.87 / 4.36 4.24 3.91 and 10.32 9.77 9.64 / 10.01 9.91 9.61
+-    f64    cpuIdle[2] = {1.55, 1.45}, cpuIdleVi[2] = {11.4, 5.1}, cpuOtherRowIdle[2] = {3.8, 4.8};
++    //task_timing v84 and v85: with fill rectangles dearer than other drawing (cpuKind) the screen clear in those rows
++    //takes more of what they lose, and the loads and state commands less: 1.55, 1.45 -> 1.3, 1.3 (the VI terms keep
++    //the totals with the games' VI). Loads alone, direct (v85, VI off): 0.8 to 0.9 clocks a data fill, 1.3 to 1.4 an
++    //instruction fill; syncs and state commands alone 0.5 and 0.8 to 1.1
++    f64    cpuIdle[2] = {1.3, 1.3}, cpuIdleVi[2] = {12.0, 5.5}, cpuOtherRowIdle[2] = {3.8, 4.8};
++    //more for a fill beside a kind of drawing [data, instruction][Timing::Kind...]: large triangle, small triangle,
++    //fill rectangle. From task_timing v84 (regression over 90 rows, three lists, VI off and the games' VI; the rms of
++    //model - console over those rows goes from 0.57 to 0.32 clocks) and checked on the direct rows of task_timing v85
++    //(fill rectangles alone, texture rectangles alone, loads alone, the whole lists: rms 1.44 -> 0.76)
++    f64    cpuKind[2][6] = {{0.0, -0.3, 1.3, 1.6, 0.0, 0.0}, {0.0, -0.1, 0.6, 0.6, 0.0, 0.0}};
+     //a data cache line written back before the fill that takes its place: beside a triangle or a rectangle 1.4 clocks
+     //more than the frame's average gives (scaled with the VI), beside any other command 6.2 clocks more (task_timing v62)
+     //task_timing v73: a store a round to a line not in the cache (a fill, and 512 rounds later the write-back) beside
+@@ -390,7 +400,8 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //was queued last, 8 KiB of commands later (task_timing v51). So the records count the commands' own
+     //work ('before' and 'after' leave the delays out) and are compared with the completed work less the
+     //delays so far.
+-    struct Range { u32 start, end; u64 before, after; bool fresh; bool drawing; };  //drawing: a triangle or a rectangle (timingDrawing)
++    enum : u32 { KindNone, KindLargeTriangle, KindSmallTriangle, KindFillRectangle, KindTextureRectangle, KindUnknown };
++    struct Range { u32 start, end; u64 before, after; bool fresh; u8 kind; };  //kind: what the command draws (timingKind)
+     Range  ranges[4096];
+     u32    rangeHead, rangeCount;
+     u32    rangeCursor;            //the address of the next command of the range in work
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index c377b9db..b20803f8 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -194,7 +194,12 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+     //another row, instruction fills), with the game's VI +0.2 to +0.5 (four lists). The table (rdp_timing v60 to v73)
+     //was measured with loads in a steady rhythm, which cost more than loads at uneven intervals (task_timing v37).
+     f64 trim = drawing ? max(0.0, timing.cpuDrawTrim - timing.cpuDrawTrimVi * (scale - 1.0)) : 0.0;
+-    return max(0.0, (base + lineSize + place) * scale + task + otherRow + extra - trim);
++    //task_timing v84 and v85 (console): the one value for all drawing is right beside large triangles only. Lists with
++    //one kind of drawing kept, data fills / instruction fills, VI off and the games' VI: beside triangles of up to 8
++    //lines a fill costs 1.9 to 2.4 / 0.8 to 1.4 clocks more, beside fill rectangles 1.5 to 1.9 / 0.1 to 0.6 more,
++    //beside large triangles 0.2 to 0.8 less / the same, beside texture rectangles 4 to 5 less (see timingDrawing)
++    f64 byKind = drawing ? timing.cpuKind[fill][timingKind()] : 0.0;
++    return max(0.0, (base + lineSize + place) * scale + task + otherRow + extra - trim + byKind);
+   }
+   if(kind < CpuUncachedWrite && address < 0x0080'0000) {
+     u32 megabyte = address >> 20;
+@@ -225,12 +230,19 @@ auto RDP::timingLoss(f64 cost, f64 data, f64 instruction) -> void {
+   timing.lossWork += cost;
+ }
+ 
+-//is the command the RDP has in work a triangle or a rectangle? (the oldest unfinished record of the fetch pointer;
+-//true when there is none, as after a state load)
+-auto RDP::timingDrawing() -> bool {
++//the kind of the command the RDP has in work (the oldest unfinished record of the fetch pointer; KindUnknown when
++//there is none, as after a state load)
++auto RDP::timingKind() -> u32 {
+   auto& t = timing;
+   while(t.rangeCount > 1 && t.ranges[t.rangeHead].after + t.delayed <= t.completed) { t.rangeHead = (t.rangeHead + 1) & 4095; t.rangeCount--; }
+-  return t.rangeCount ? t.ranges[t.rangeHead].drawing : true;
++  return t.rangeCount ? t.ranges[t.rangeHead].kind : (u32)Timing::KindUnknown;
++}
++
++//is it a triangle or a fill rectangle? Beside a texture rectangle a CPU transfer costs the RDP about what it costs
++//beside a load (task_timing v84 and v85), so that counts as no drawing here
++auto RDP::timingDrawing() -> bool {
++  u32 kind = timingKind();
++  return kind != Timing::KindNone && kind != Timing::KindTextureRectangle;
+ }
+ 
+ //another bus master held RDRAM for 'cycles' RDP clocks while the RDP had work in flight:
+@@ -916,10 +928,15 @@ auto RDP::timingCommand(const u64* ops, u32 length) -> void {
+   t.rangeCursor = end;
+   bool fresh = t.rangeFresh;
+   u32 code = ops[0] >> 56 & 0x3f;
+-  bool drawing = (code >= 0x08 && code <= 0x0f) || code == 0x24 || code == 0x25 || code == 0x36;
++  //the kind of drawing, for what a CPU transfer beside it costs: a triangle of more than 8 lines, a smaller one, a
++  //fill rectangle, a texture rectangle (task_timing v84)
++  u8 kind = Timing::KindNone;
++  if(code >= 0x08 && code <= 0x0f) kind = (((i32)(ops[0] >> 32 << 18) >> 18) - ((i32)(ops[0] << 18) >> 18)) >> 2 > 8 ? Timing::KindLargeTriangle : Timing::KindSmallTriangle;
++  else if(code == 0x36) kind = Timing::KindFillRectangle;
++  else if(code == 0x24 || code == 0x25) kind = Timing::KindTextureRectangle;
+   if(t.rangeCount && !fresh) {
+     auto& last = t.ranges[(t.rangeHead + t.rangeCount - 1) & 4095];
+-    if(last.drawing == drawing && last.end == start && last.after == before && (last.after - last.before) + (after - before) <= 256) {
++    if(last.kind == kind && last.end == start && last.after == before && (last.after - last.before) + (after - before) <= 256) {
+       last.end = end;
+       last.after = after;
+       return;
+@@ -927,7 +944,7 @@ auto RDP::timingCommand(const u64* ops, u32 length) -> void {
+   }
+   if(fresh) { t.rangeFreshBefore = before; t.rangeFresh = 0; }
+   if(t.rangeCount == 4096) { t.rangeHead = (t.rangeHead + 1) & 4095; t.rangeCount--; }
+-  t.ranges[(t.rangeHead + t.rangeCount) & 4095] = {start, end, before, after, fresh, drawing};
++  t.ranges[(t.rangeHead + t.rangeCount) & 4095] = {start, end, before, after, fresh, kind};
+   t.rangeCount++;
+ }
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,73 @@
+From 5c643d659ffe7b445d36eb56bf84cd041c2bb41f Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sat, 21 Nov 2026 21:03:31 +0900
+Subject: [PATCH 35/77] n64: an instruction cache fill away from the line
+ before it costs the RDP what a data fill costs (task_timing v30)
+
+task_timing v30 (NTSC console): CPU cache line fills beside real graphics tasks
+(Beetle Adventure Racing (J) intro, the VI and the AI as in the game), waiting
+without a register read. RDP clocks lost per fill, six tasks:
+
+                           beside the RDP alone   beside the task (8 KiB FIFO)
+  data fill, unused megabyte     12.6 to 13.6          12.5 to 13.8
+  instruction fill, the same     12.4 to 13.7          12.5 to 14.0
+  store (fill + write-back)      19.1 to 21.5          19.6 to 21.8
+
+The model had 8.3 to 8.7 for the instruction fills: its price came from
+rdp_timing's instruction load, a stretch of generated code run straight through,
+each line following the one before. v30's lines are 8 KiB apart.
+
+RDP::timingCpu(): an instruction fill whose line is not the one after the line
+fetched before it is priced (and placed) as a data fill.
+
+Games (harness; console in brackets): Beetle Adventure Racing intro 249 / 325
+frames (231 / 325; before 250 / 332), the second scene's blocks of 60 VI within
+one frame of the console's; Donkey Kong 64 deltas 9 / 380 / 34 (9 / 389 / 25;
+before 13 / 372 / 36); MGC 2011 "@" +3 VI (before -21), parts +0.0 / -0.1 /
++0.0 / -0.1 / +1.2%.
+Beetle Adventure Racing, first scene by frame number: the CPU's part (normal
+minus waiting) 0.82 / 0.85 / 1.12 / 0.82 / 0.94 / 0.81 / 0.82 / 1.03 of the
+console's (before 0.73 to 1.01).
+Still open from v30: data fills beside a task cost 5 to 10% more than modelled
+(beside the RDP alone 2 to 4%), stores 6 to 12%; a fill costs the RSP alone 1.2
+to 1.7 clocks where the model has 2.1 to 3.0; the RSP alone runs 1.8 to 4.2%
+slow in the model.
+---
+ ares/n64/rdp/rdp.hpp    | 1 +
+ ares/n64/rdp/timing.cpp | 8 ++++++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 20259587..7e0135a1 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -181,6 +181,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     f64    contendCpuI = 6.1;      //a CPU instruction cache line fill (32 bytes): 5.0 to 6.8
+     f64    contendCpuW = 5.0;      //a CPU data cache write-back (16 bytes)
+     f64    contendCpuU = 2.6;      //an uncached CPU write
++    u32    cpuLastInstruction = ~0u;  //the instruction cache line the CPU fetched last beside a working RDP
+     f64    contendCpuR = 5.9;      //an uncached CPU read of an RDRAM word (task_timing v29: 6.9 to 7.9 clocks beside a task in the 320x240 mode)
+     //added by where the transfer is, for a data fill / an instruction fill / a write-back: the megabyte of the command
+     //list (+0.3 to 0.9), of the colour buffer (data +2.3 to 2.7, instruction +4.3 to 7.0, a random store +2.9 to 6.2),
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index e52c0cd4..b2a20f16 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -125,6 +125,14 @@ auto RDP::timingAdd(f64 cycles, f64 measured) -> void {
+ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+   f64 extra = 0.0, place = 0.0;
+   if(kind == CpuRegisterRead) return timing.contendRegister * (1.0 + (viModeFactor() - 1.0) * timing.contendRegisterVi);
++  //an instruction cache line that does not follow the line fetched before it costs what a data cache line costs
++  //(task_timing v30: 13.2 clocks for lines 8 KiB apart, 13.1 for data lines; the lines of rdp_timing's loads followed
++  //each other). In a megabyte the RDP or the VI uses, the two prices were already alike (rdp_timing v58 / v59)
++  if(kind == CpuInstructionFill) {
++    u32 line = address & ~31;
++    if(line != timing.cpuLastInstruction + 32) kind = CpuDataFill, clocks = timing.contendCpu;
++    timing.cpuLastInstruction = line;
++  }
+   if(kind < CpuUncachedWrite && address < 0x0080'0000) {
+     u32 megabyte = address >> 20;
+     if(megabyte == (timing.colorAddress & 0xffffff) >> 20) place = timing.cpuColor[kind];
+-- 
+2.43.0
+

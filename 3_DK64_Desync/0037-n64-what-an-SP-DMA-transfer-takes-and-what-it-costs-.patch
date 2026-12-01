@@ -1,0 +1,287 @@
+From ae93ba82b7e0986fbdef86b69de70d1b16235b94 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sun, 22 Nov 2026 17:30:04 +0900
+Subject: [PATCH 37/77] n64: what an SP DMA transfer takes, and what it costs
+ the RSP's work beside it (task_timing v39 to v44)
+
+With the RDP frozen, the RSP's part of six graphics tasks took 1.6 to 3.9 % longer than on
+the console. Sampling SP_STATUS showed the DMA busy for 13 % of the time on the console
+and 18.5 % here; the instruction timing itself is exact (stretches without a transfer
+agree to 0.1 %).
+
+task_timing v40 / v41 timed 256 equal transfers at a time. A transfer handed over while
+the one before it runs takes 1.21 RSP cycles per 8 bytes read from RDRAM and 1.146 written,
+and nothing else. One started after the one before it has ended takes about 14.5 cycles
+more (reading) or 7.5 (writing), whether 8 or 300 cycles lie in between, and one in another
+2 KiB row of the RDRAM than the transfer before it 5 more. The 38 cycles per transfer used
+so far came from rsp_timing v16, whose figure held the instructions of its own kernel.
+
+With those durations the tasks ran 0.9 to 1.5 % too fast: 15.0 +- 0.6 cycles for each
+transfer of output, whatever else the stretch held. A graphics microcode starts that
+transfer and goes on with the next command. task_timing v43 changed one instruction of
+the microcode: with the transfer shortened to 8 bytes the console saved 11 to 18 cycles
+more per transfer than expected, with every transfer waited for it agreed. task_timing
+v44 ran 16 kinds of work beside a transfer: ALU and vector operations, dual issues and
+calls lose nothing; loads, stores and moves from a coprocessor do when they follow one
+another closely (four in a row 3.45 cycles, with an addiu after each 1.13, one every five
+cycles none), and only once the bytes move.
+
+So: the durations above; a 2 KiB row per megabyte for the transfers; and while the bytes
+of a transfer move, an instruction using the memory stage loses a cycle in the cycle after
+another one, a third of a cycle two cycles after it. The interpreter adds it as it goes, the
+recompiler per block.
+
+The RSP alone now takes 0.2 to 0.45 % less than on the console in the six tasks, and the
+changed microcodes agree within 8 cycles per transfer of output.
+---
+ ares/n64/rsp/dma.cpp           | 16 +++++++++-----
+ ares/n64/rsp/recompiler.cpp    |  4 ++++
+ ares/n64/rsp/rsp.cpp           |  2 ++
+ ares/n64/rsp/rsp.hpp           | 38 ++++++++++++++++++++++++++--------
+ ares/n64/rsp/serialization.cpp |  3 +++
+ 5 files changed, 49 insertions(+), 14 deletions(-)
+
+diff --git a/ares/n64/rsp/dma.cpp b/ares/n64/rsp/dma.cpp
+index e84acc2d..77c767ec 100644
+--- a/ares/n64/rsp/dma.cpp
++++ b/ares/n64/rsp/dma.cpp
+@@ -1,6 +1,7 @@
+-auto RSP::dmaQueue(u32 clocks, Thread& thread) -> void {
++auto RSP::dmaQueue(u32 clocks, Thread& thread, u32 head) -> void {
+   if(rdp.timing.enable && vi.picture()) clocks = (u32)(clocks * (1.0 + ((vi.io.antialias < 2 ? DmaViFactor : DmaViFactorAA3) - 1.0) * rdp.timing.viPicture));  //only while the VI reads the picture
+   dma.clock = (Thread::clock - thread.clock) - clocks;
++  dma.data = dma.clock + head;
+ }
+ 
+ auto RSP::dmaStep(u32 clocks) -> void {
+@@ -42,13 +43,18 @@ auto RSP::dmaContention(bool start) -> f64 {
+   return clocks * rdp.contendScale(RDP::ContendDma) + extra * t.viPicture;
+ }
+ 
+-auto RSP::dmaTransferStart(Thread& thread) -> void {
++auto RSP::dmaTransferStart(Thread& thread, bool chained) -> void {
+   if(dma.busy.any()) return;
+   if(dma.full.any()) {
+     dma.current = dma.pending;
+     dma.busy    = dma.full;
+     dma.full    = {0,0};
+-    dmaQueue(dmaClocks(dma.current.length) + (dma.busy.read ? DmaClocksPerTransfer : DmaClocksPerWrite), thread);
++    u32 clocks = dmaClocks(dma.current.length, dma.busy.read), head = 0;
++    if(!chained) head += dma.busy.read ? DmaClocksRead : DmaClocksWrite;
++    u32 megabyte = (u32)dma.current.dramAddress >> 20 & 7, row = (u32)dma.current.dramAddress >> 11;
++    if(dma.row[megabyte] != row) head += DmaClocksRow;
++    dma.row[megabyte] = ((u32)dma.current.dramAddress + (u32)dma.current.length) >> 11;
++    dmaQueue(clocks + head, thread, head);
+     rdp.timingDelay(dmaContention(true));  //the RDP loses the bus meanwhile
+   }
+ }
+@@ -96,12 +102,12 @@ auto RSP::dmaTransferStep() -> void {
+   if(dma.current.count) {
+     dma.current.count -= 1;
+     dma.current.dramAddress += dma.current.skip;
+-    dmaQueue(dmaClocks(dma.current.length), *this);
++    dmaQueue(dmaClocks(dma.current.length, dma.busy.read), *this);
+     rdp.timingDelay(dmaContention(false));
+   } else {
+     dma.busy = {0,0};
+     dma.idle = 0;
+     dma.current.length = 0xFF8;
+-    dmaTransferStart(*this);
++    dmaTransferStart(*this, true);  //the transfer that was waiting starts at once
+   }
+ }
+diff --git a/ares/n64/rsp/recompiler.cpp b/ares/n64/rsp/recompiler.cpp
+index 93fd1c3a..cbbcbafd 100644
+--- a/ares/n64/rsp/recompiler.cpp
++++ b/ares/n64/rsp/recompiler.cpp
+@@ -434,6 +434,7 @@ auto RSP::Recompiler::emit(u12 address, bool callInstructionPrologue) -> Block*
+ 
+   u12 start = address;
+   bool delaySlot = 0;
++  u32 dmaClocks = 0;
+   while(true) {
+     u32 instruction = self.imem.read<Word>(address);
+     if(instructionMayCallf(instruction)) {
+@@ -476,6 +477,7 @@ auto RSP::Recompiler::emit(u12 address, bool callInstructionPrologue) -> Block*
+     }
+ 
+     pipeline.end();
++    dmaClocks += pipeline.dmaClocks;
+     bool terminal = delaySlot || endBlock || u12(address + 4) == start;
+     bool commit = callInstructionPrologue || branched || terminal;
+     emitInstructionEpilogue(pipeline.clocks, 1, delaySlot, commit, branched, u32(u12(address + 4)), checkHalted);
+@@ -501,10 +503,12 @@ auto RSP::Recompiler::emit(u12 address, bool callInstructionPrologue) -> Block*
+ 
+   //reset clocks to zero every time block is executed
+   pipeline.clocks = 0;
++  pipeline.dmaClocks = 0;
+ 
+   memory::jitprotect(false);
+   block->code = endFunction();
+   block->size = address - start;
++  block->dmaClocks = dmaClocks;
+   block->pipeline = pipeline;
+ 
+ //print(hex(PC, 8L), " ", instructions, " ", size(), "\n");
+diff --git a/ares/n64/rsp/rsp.cpp b/ares/n64/rsp/rsp.cpp
+index b7436888..df8446a6 100644
+--- a/ares/n64/rsp/rsp.cpp
++++ b/ares/n64/rsp/rsp.cpp
+@@ -50,6 +50,7 @@ auto RSP::instruction() -> void {
+   if(Accuracy::RSP::Recompiler && recompiler.enabled) {
+     auto block = recompiler.block(ipu.pc);
+     block->execute(*this);
++    if(block->dmaClocks && dmaData()) step(block->dmaClocks);
+   } else {
+     pipeline.dblIssueCount = 0;
+     u32 instruction = imem.read<Word>(ipu.pc);
+@@ -81,6 +82,7 @@ auto RSP::instruction() -> void {
+   //this handles all stepping for the interpreter
+   //with the recompiler, it only steps for taken branch stalls
+   step(pipeline.clocks);
++  if(pipeline.dmaClocks && dmaData()) step(pipeline.dmaClocks);
+   profile.cycles += pipeline.clocks;
+   pipeline.clocksTotal += pipeline.clocks;
+ }
+diff --git a/ares/n64/rsp/rsp.hpp b/ares/n64/rsp/rsp.hpp
+index 3a0e0c5f..a0db4166 100644
+--- a/ares/n64/rsp/rsp.hpp
++++ b/ares/n64/rsp/rsp.hpp
+@@ -160,6 +160,7 @@ struct RSP : Thread, Memory::RCP<RSP> {
+       && !(((op0.flags | ~op1.flags) & OpInfo::VNopGroup) && (op0.v.def & op1.vfake));
+   }
+ 
++  enum : u32 { DmaMemoryNext = 3, DmaMemorySecond = 1 };  //system clocks
+   struct Pipeline {
+     u32 address;
+     u32 instruction;
+@@ -168,11 +169,13 @@ struct RSP : Thread, Memory::RCP<RSP> {
+     u32 clocksTotal;
+     u32 stallCount;
+     u32 dblIssueCount;
++    u32 dmaClocks;  //what this instruction loses while an SP DMA transfer runs
+ 
+     u1 singleIssue;
+ 
+     struct Stage {
+       u1 load;
++      u1 memory;  //uses the memory stage: loads, stores, moves from the coprocessors
+       u32 rWrite;
+       u32 vWrite;
+     } previous[3];
+@@ -189,6 +192,7 @@ struct RSP : Thread, Memory::RCP<RSP> {
+       hash.input(u8(singleIssue));
+       for(auto& p : previous) {
+         hash.input(u8(p.load));
++        hash.input(u8(p.memory));
+         for(auto n : range(4)) hash.input(u8(p.rWrite >> n * 8));
+         for(auto n : range(4)) hash.input(u8(p.vWrite >> n * 8));
+       }
+@@ -199,6 +203,7 @@ struct RSP : Thread, Memory::RCP<RSP> {
+       clocks = 0;
+       stallCount = 0;
+       dblIssueCount = 0;
++      dmaClocks = 0;
+     }
+ 
+     auto end() -> void {
+@@ -206,6 +211,13 @@ struct RSP : Thread, Memory::RCP<RSP> {
+       readVR(current.vRead);
+       if(current.store) store();
+       singleIssue = current.branch;
++      //while the bytes of an SP DMA transfer move, an instruction that uses the memory stage (a load, a store, a move
++      //from a coprocessor) in the cycle after another one that did loses a cycle, one two cycles after it a third of
++      //a cycle, one further apart nothing. task_timing v41 / v44: four loads or stores in a row lose 3.45 cycles, with
++      //an addiu after each 1.13, one every five cycles none, ALU and vector operations none; four moves from the
++      //vector unit in a row lose 7.2, which this does not reach. task_timing v43: the output transfers of a graphics
++      //microcode, which it does not wait for, cost its work 11 to 18 cycles each.
++      if(current.memory) dmaClocks += previous[0].memory ? DmaMemoryNext : previous[1].memory ? DmaMemorySecond : 0;
+ 
+       previous[2] = previous[1];
+       previous[1] = previous[0];
+@@ -229,6 +241,7 @@ struct RSP : Thread, Memory::RCP<RSP> {
+       current.vWrite |= op.v.def;
+       current.load |= op.load();
+       current.store |= op.store();
++      current.memory |= op.load() | op.store();
+       current.branch |= op.branch();
+     }
+ 
+@@ -261,23 +274,27 @@ struct RSP : Thread, Memory::RCP<RSP> {
+   } pipeline;
+ 
+   //dma.cpp
+-  //an SP DMA takes 38 RSP cycles plus 0.15 per byte on hardware (rsp_timing v16/v19b: 8 B 38, 64 B 44,
+-  //256 B 70, 512 B 108, 1 KiB 186, 3.5 KiB 581; writes to RDRAM 32 + 0.145/B), in system clocks (3 per
+-  //RSP cycle): 114 + 3.6 per 8 bytes
+-  //rdp_timing v52 (RDP idle, 64 B - 1 KiB): a write to RDRAM is over 7 CPU count ticks (28 system clocks) sooner
+-  //than a read of the same length
+-  enum : u32 { DmaClocksPerTransfer = 114, DmaClocksPerWrite = 86 };
+-  static constexpr auto dmaClocks(u32 length) -> u32 { return (length + 8) * 9 / 20; }  //3.6 per 8 bytes
++  //what an SP DMA transfer takes, in system clocks (3 per RSP cycle). task_timing v40 (256 equal transfers, the
++  //RSP waiting for each; VI off): a transfer handed over while the one before it still ran takes 1.21 RSP cycles
++  //per 8 bytes read from RDRAM (1000 B: 151.3) and 1.146 written (143.3) and nothing else; one started after the
++  //one before it has ended takes about 14.5 cycles more when it reads and 7.5 when it writes, whether 8 or 300
++  //cycles have passed in between; one in another 2 KiB row of the RDRAM than the transfer before it, 5 more.
++  //(rsp_timing v16's 38 cycles for 8 bytes were a whole iteration of its kernel less an empty loop: the kernel's
++  //eight instructions and its polling were in it. With that value the RSP's part of the graphics tasks of
++  //task_timing v39 took 1.6 to 3.9 % longer than on the console.)
++  enum : u32 { DmaClocksRead = 44, DmaClocksWrite = 22, DmaClocksRow = 15 };
++  static constexpr auto dmaClocks(u32 length, bool read) -> u32 { return (length + 8) * (read ? 363 : 344) / 800; }
+   //the DMA shares RDRAM with the VI and the CPU (rsp_timing v19): in the games' 320x240 AA modes it takes
+   //18% longer (4% in the ROM's replicate mode), and every CPU cache line transfer that overlaps it delays
+   //it by about 18 RCP clocks while that transfer itself waits about 19 CPU cycles (a 3.5 KiB DMA beside a
+   //CPU chasing pointers takes 1.94x as long, and the CPU's fills 65 cycles instead of 46)
+   static constexpr f64 DmaViFactor = 1.12, DmaViFactorAA3 = 1.04;
+   enum : u32 { DmaCpuPenaltyClocks = 54, DmaCpuStallCycles = 19 };  //54 system clocks = 18 RCP clocks
+-  auto dmaQueue(u32 clocks, Thread& thread) -> void;
++  auto dmaQueue(u32 clocks, Thread& thread, u32 head = 0) -> void;
++  auto dmaData() -> bool { return dma.busy.any() && dma.clock >= dma.data; }  //the bytes are moving
+   auto dmaStep(u32 clocks) -> void;
+   auto dmaContention(bool start) -> f64;
+-  auto dmaTransferStart(Thread& thread) -> void;
++  auto dmaTransferStart(Thread& thread, bool chained = false) -> void;
+   auto dmaTransferStep() -> void;
+ 
+   //io.cpp
+@@ -312,6 +329,8 @@ struct RSP : Thread, Memory::RCP<RSP> {
+ 
+     s64 clock;
+     u32 idle;  //system clocks since the last transfer ended
++    u32 row[8] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};  //the 2 KiB row the last transfer ended in, per megabyte
++    s64 data;  //the value of clock at which the bytes start to move (after the fixed part)
+   } dma;
+ 
+   struct Status : Memory::RCP<Status> {
+@@ -635,6 +654,7 @@ struct RSP : Thread, Memory::RCP<RSP> {
+ 
+       u8* code;
+       u12 size;
++      u32 dmaClocks;  //what the block loses when it runs beside an SP DMA transfer
+       Pipeline pipeline;  //state at *end* of block excepting taken branch stall
+     };
+ 
+diff --git a/ares/n64/rsp/serialization.cpp b/ares/n64/rsp/serialization.cpp
+index b6da43c2..95626ed6 100644
+--- a/ares/n64/rsp/serialization.cpp
++++ b/ares/n64/rsp/serialization.cpp
+@@ -9,6 +9,7 @@ auto RSP::serialize(serializer& s) -> void {
+   s(pipeline.singleIssue);
+   for(auto& p : pipeline.previous) {
+     s(p.load);
++    s(p.memory);
+     s(p.rWrite);
+     s(p.vWrite);
+   }
+@@ -25,6 +26,8 @@ auto RSP::serialize(serializer& s) -> void {
+   s(dma.full.write);
+   s(dma.clock);
+   s(dma.idle);
++  for(auto& row : dma.row) s(row);
++  s(dma.data);
+ 
+   s(status.semaphore);
+   s(status.halted);
+-- 
+2.43.0
+

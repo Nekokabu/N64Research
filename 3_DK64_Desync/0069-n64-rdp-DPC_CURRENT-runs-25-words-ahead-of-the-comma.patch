@@ -1,0 +1,135 @@
+From a502e8b2eb29c4bf374c5b2bb909db624955fa06 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sat, 28 Nov 2026 20:36:05 +0900
+Subject: [PATCH 69/77] n64/rdp: DPC_CURRENT runs 25 words ahead of the command
+ in work (task_timing v83, v86)
+
+The RDP takes commands into a buffer of its own before it works on them. On the console a frozen RDP that is handed
+a list stands with DPC_CURRENT 240 bytes behind DPC_START (task_timing v83: and it runs those 30 words as they were
+when it took them, whatever is written over them in RDRAM afterwards), and while it works the pointer moves ten words
+at a time (task_timing v56 to v71). DPC_CURRENT read as the end of the command in work here.
+
+F3DEX2 waits for DPC_CURRENT to leave the part of its 8 KiB output buffer it is about to write, so with the pointer
+further on the RSP goes on earlier. task_timing v86 on the console: six graphics tasks of the Beetle Adventure Racing
+intro (scenes 1 to 4), no load on the CPU, each run as the game runs it, with a 1 MiB output buffer beside the RDP,
+and with the RDP frozen. RSP time of the task as the game runs it, the game's VI, model - console:
+
+                  s1716   h2172   h2414   h2695   g2760   g3395
+  before          +1.0%   +0.6%   +1.3%   +1.2%   +1.2%   +0.3%
+  25 words ahead  +1.0%   -0.2%   +0.5%   +0.9%   +1.2%   +0.1%
+
+The tasks that do not move (s1716, g2760: mostly small triangles) are the ones whose RDP alone is 0.6 to 0.9% long
+in the model; that is the triangles' own time, not the buffer.
+
+Also in task_timing v86, not changed here: the RSP alone agrees within 0.3% (0.1% with the game's VI); beside the
+running RDP the console's RSP takes 0.5 to 1.3% longer than alone (1200 to 4200 ticks a task) where the model's takes
+the same.
+
+The bytes the pointer is ahead follow the stream into the range of a new DPC_START. START_VALID is unchanged (letting
+it follow the pointer made no difference to any of the six tasks).
+
+Games: unmodified Beetle Adventure Racing intro 2135 frames (2138, console 2165); with the logger 229 / 323 frames in
+scenes 1 / 2 (230 / 324, console 231 / 325), the RSP's busy time in scene 2 +1.2% (+2.0%); Donkey Kong 64 frames of
+2 / 3 / 4 and more VI 5 / 382 / 38 (7 / 375 / 43, console 9 / 391 / 25), RDP +0.1%, RSP +0.8%; MGC 2011 "@" +4 VI (+3).
+---
+ ares/n64/rdp/io.cpp            | 12 +++++++++---
+ ares/n64/rdp/rdp.cpp           |  1 +
+ ares/n64/rdp/rdp.hpp           | 12 +++++++++++-
+ ares/n64/rdp/serialization.cpp |  2 +-
+ ares/n64/rdp/timing.cpp        |  2 +-
+ 5 files changed, 23 insertions(+), 6 deletions(-)
+
+diff --git a/ares/n64/rdp/io.cpp b/ares/n64/rdp/io.cpp
+index 7fb4728c..d19db707 100644
+--- a/ares/n64/rdp/io.cpp
++++ b/ares/n64/rdp/io.cpp
+@@ -21,8 +21,14 @@ auto RDP::readWord(u32 address, Thread& thread) -> u32 {
+       auto& t = timing;
+       while(t.rangeCount > 1 && t.ranges[t.rangeHead].after + t.delayed <= t.completed) { t.rangeHead = (t.rangeHead + 1) & 4095; t.rangeCount--; }
+       if(t.rangeCount) {
+-        //the command in work has been fetched whole
+-        data.bit(0,23) = t.ranges[t.rangeHead].end & ~7;
++        //the command in work has been fetched whole, and what follows it up to FetchAhead bytes on is in the RDP's
++        //command buffer already. Those bytes follow the stream: past the end of the range before a new DPC_START
++        //they come from the new range
++        auto& range = t.ranges[t.rangeHead];
++        u32 position = range.end + Timing::FetchAhead;
++        if(range.segment == t.segment) { if(position > command.current) position = command.current; }
++        else if(position > t.wrapEnd) { position = t.wrapStart + (position - t.wrapEnd); if(position > command.current) position = command.current; }
++        data.bit(0,23) = position & ~7;
+       }
+     }
+     if(&thread == &cpu) cpu.forceSynchronize();
+@@ -94,7 +100,7 @@ auto RDP::writeWord(u32 address, u32 data_, Thread& thread) -> void {
+   if(address == 1) {
+     //DPC_END
+     command.end = data.bit(0,23) & ~7;
+-    if(command.startValid) timing.rangeFresh = 1;
++    if(command.startValid) { timing.rangeFresh = 1; timing.wrapEnd = command.current; timing.wrapStart = command.start; timing.segment++; }
+     if(command.startValid) {
+       command.current = command.start;
+       command.startValid = 0;
+diff --git a/ares/n64/rdp/rdp.cpp b/ares/n64/rdp/rdp.cpp
+index db15e35c..f0332c17 100644
+--- a/ares/n64/rdp/rdp.cpp
++++ b/ares/n64/rdp/rdp.cpp
+@@ -31,6 +31,7 @@ auto RDP::crash(const char *reason) -> void {
+   timing.syncQueued = 0;
+   timing.rangeCount = 0;
+   timing.rangeCursor = 0;
++  timing.segment = timing.wrapEnd = timing.wrapStart = 0;
+   timing.delayed = 0;
+   timing.rangeFresh = 0;
+   timing.rangeFreshBefore = 0;
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index fc85478f..be32a0ce 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -401,7 +401,17 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //work ('before' and 'after' leave the delays out) and are compared with the completed work less the
+     //delays so far.
+     enum : u32 { KindNone, KindLargeTriangle, KindSmallTriangle, KindFillRectangle, KindTextureRectangle, KindUnknown };
+-    struct Range { u32 start, end; u64 before, after; bool fresh; u8 kind; };  //kind: what the command draws (timingKind)
++    struct Range { u32 start, end; u64 before, after; bool fresh; u8 kind; u32 segment; };  //kind: what the command draws (timingKind); segment: see below
++    //The RDP's command buffer. A frozen RDP that is handed a list stands with DPC_CURRENT 240 bytes behind DPC_START:
++    //30 words taken in before anything is in work (task_timing v83). While it works the pointer moves ten words at a
++    //time (task_timing v56 to v71), so 21 to 30 words behind the command in work are fetched: 25 words here.
++    //F3DEX2 waits for DPC_CURRENT before it rewinds its 8 KiB output buffer, so the RSP goes on that much earlier:
++    //with the pointer at the end of the command in work the RSP of three tasks of Beetle Adventure Racing's second
++    //scene took 0.6 to 1.3% longer than on the console, with it 25 words on -0.2 to +0.9% (task_timing v86, the
++    //task with the game's VI; tasks of mostly small triangles do not change)
++    enum : u32 { FetchAhead = 200 };
++    u32    segment;                //counts the DPC_STARTs taken; a record belongs to the range of its segment
++    u32    wrapEnd, wrapStart;     //where the range before the last DPC_START ended, and where the new one starts
+     Range  ranges[4096];
+     u32    rangeHead, rangeCount;
+     u32    rangeCursor;            //the address of the next command of the range in work
+diff --git a/ares/n64/rdp/serialization.cpp b/ares/n64/rdp/serialization.cpp
+index 9d5e3ed2..1c03cb08 100644
+--- a/ares/n64/rdp/serialization.cpp
++++ b/ares/n64/rdp/serialization.cpp
+@@ -61,7 +61,7 @@ auto RDP::serialize(serializer& s) -> void {
+   s(timing.syncTargets);
+   s(timing.framePixels);
+   s(timing.frameCycles);
+-  if(s.reading()) timing.rangeHead = timing.rangeCount = 0, timing.rangeFresh = 0, timing.rangeFreshBefore = 0, timing.delayed = 0;  //the fetch-pointer ranges are not saved: DPC_CURRENT reads as DPC_END until the next DPC_END write
++  if(s.reading()) timing.rangeHead = timing.rangeCount = 0, timing.segment = timing.wrapEnd = timing.wrapStart = 0, timing.rangeFresh = 0, timing.rangeFreshBefore = 0, timing.delayed = 0;  //the fetch-pointer ranges are not saved: DPC_CURRENT reads as DPC_END until the next DPC_END write
+ 
+   s(edge.lmajor);
+   s(edge.level);
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index b20803f8..6d9a76e3 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -944,7 +944,7 @@ auto RDP::timingCommand(const u64* ops, u32 length) -> void {
+   }
+   if(fresh) { t.rangeFreshBefore = before; t.rangeFresh = 0; }
+   if(t.rangeCount == 4096) { t.rangeHead = (t.rangeHead + 1) & 4095; t.rangeCount--; }
+-  t.ranges[(t.rangeHead + t.rangeCount) & 4095] = {start, end, before, after, fresh, kind};
++  t.ranges[(t.rangeHead + t.rangeCount) & 4095] = {start, end, before, after, fresh, kind, t.segment};
+   t.rangeCount++;
+ }
+ 
+-- 
+2.43.0
+

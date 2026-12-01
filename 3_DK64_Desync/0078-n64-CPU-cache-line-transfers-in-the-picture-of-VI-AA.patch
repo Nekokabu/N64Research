@@ -1,0 +1,76 @@
+From e90a2627b52ee5f896aba4fbcdd97c3f8d38e728 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sun, 29 Nov 2026 21:50:20 +0900
+Subject: [PATCH] n64: CPU cache line transfers in the picture of VI AA mode 2
+ / 3
+
+Until now a fill beside the RDP waited a flat 4 (data) or 6 (instruction)
+cycles while the VI read the picture in AA mode 2 or 3, and the VI itself
+cost a transfer nothing there. Measured on the console in the VI mode of
+the MGC 2011 demo (640x480 interlaced, AA mode 2, VI_WIDTH 1280;
+task_timing v100 and v101, random pauses between the transfers):
+
+- a cached transfer at rest takes 0.44 tick longer with the VI on
+  (0.42 to 0.49 for data fills, instruction fills and stores): ViStallAA2
+  = 0.83 cycles in the picture, times viPicture;
+- beside the RDP a data fill waits 2.97 to 3.13 ticks beside drawing and
+  2.49 to 2.76 beside a list without drawing, an instruction fill 3.13 and
+  3.11: a third column of FillStall for the picture of AA mode 2 / 3,
+  5.9 / 4.45 cycles for data and 5.4 / 4.85 for instructions.
+
+With these values the model's waits of task_timing v101 (the VI reading a
+megabyte nothing else uses, as in the demo) are within 0.11 tick of the
+console's in all sixteen conditions. AA mode 3 has not been measured and
+takes the values of mode 2. AA modes 0 and 1 are unchanged.
+
+Not modelled: with the VI reading the megabyte the RDP draws into
+(task_timing v100) the wait is 0.3 to 0.4 tick longer and the RDP loses
+2% more time.
+---
+ ares/n64/cpu/cpu.cpp | 8 ++++----
+ ares/n64/cpu/cpu.hpp | 3 ++-
+ 2 files changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/ares/n64/cpu/cpu.cpp b/ares/n64/cpu/cpu.cpp
+index 61e35edc..57b6c638 100644
+--- a/ares/n64/cpu/cpu.cpp
++++ b/ares/n64/cpu/cpu.cpp
+@@ -195,8 +195,8 @@ auto CPU::icacheFillLine(u64 vaddr, u32 paddr) -> void {
+ 
+ auto CPU::rdpBusyStall(u32 cycles, f64 rdpClocks, u32 kind, u32 address) -> u32 {
+   u32 total = 0;
+-  if(rdp.timing.enable && vi.picture() && vi.io.antialias < 2) {  //the VI's three-line fetch, while it reads the picture
+-    viStallCarry += viStallCycles * rdp.timing.viPicture;
++  if(rdp.timing.enable && vi.picture() && (vi.io.antialias < 2 || kind <= RDP::CpuWriteBack)) {  //the VI's fetch, while it reads the picture (AA mode 2 / 3: cached transfers only, one value)
++    viStallCarry += (vi.io.antialias < 2 ? viStallCycles : ViStallAA2) * rdp.timing.viPicture;
+     u32 stall = (u32)viStallCarry;
+     viStallCarry -= stall;
+     total += stall;
+@@ -207,8 +207,8 @@ auto CPU::rdpBusyStall(u32 cycles, f64 rdpClocks, u32 kind, u32 address) -> u32
+   }
+   if(rdp.timing.enable && rdp.timing.pending && !rdp.command.freeze) {
+     rdp.timingDelay(rdp.timingCpu(kind, rdpClocks, address));  //and the RDP loses the bus for the transfer
+-    if(kind <= RDP::CpuInstructionFill && !(vi.picture() && vi.io.antialias >= 2)) {  //a fill: the average over the phases of the RDP's bus use (FillStall)
+-      fillStallCarry += FillStall[kind == RDP::CpuInstructionFill][!rdp.timingDrawing()][vi.picture()];
++    if(kind <= RDP::CpuInstructionFill) {  //a fill: the average over the phases of the RDP's bus use (FillStall)
++      fillStallCarry += FillStall[kind == RDP::CpuInstructionFill][!rdp.timingDrawing()][vi.picture() ? (vi.io.antialias >= 2 ? 2 : 1) : 0];
+       u32 stall = (u32)fillStallCarry;
+       fillStallCarry -= stall;
+       total += stall;
+diff --git a/ares/n64/cpu/cpu.hpp b/ares/n64/cpu/cpu.hpp
+index fa9d9f73..9cf9077e 100644
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -73,7 +73,8 @@ struct CPU : Thread {
+   //of the time with the game's VI is blanking, hence the values for the picture below. The write-back stays, and so
+   //do the 6 / 4 while the VI reads the picture in a mode without the three-line fetch (not measured).
+   //[data, instruction][beside drawing, beside another command][VI off or blanking, the VI reading the picture]
+-  static constexpr f64 FillStall[2][2][2] = {{{4.8, 5.95}, {3.7, 5.6}}, {{4.6, 5.95}, {4.5, 5.9}}};
++  static constexpr f64 FillStall[2][2][3] = {{{4.8, 5.95, 5.9}, {3.7, 5.6, 4.45}}, {{4.6, 5.95, 5.4}, {4.5, 5.9, 4.85}}};
++  static constexpr f64 ViStallAA2 = 0.83;  //cycles a cached transfer waits for the VI in the picture of AA mode 2 or 3 (x viPicture; task_timing v100, v101: 0.44 tick a transfer over the field)
+   f64  fillStallCarry = 0.0;
+   //What a line transfer takes with the RCP idle depends on the 2 KiB row of RDRAM it falls in (cpu_timing v19, 256
+   //transfers timed with the COP0 count, VI off): in the row the CPU used last in that megabyte a data line fills in
+-- 
+2.43.0
+

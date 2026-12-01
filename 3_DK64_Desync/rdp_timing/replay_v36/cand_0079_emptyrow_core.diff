@@ -1,0 +1,47 @@
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 5d18e1ef..05a13cc0 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -340,6 +340,14 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     u32    spanHidden = 0;           //spans of the triangle in work that failed the depth test as a whole
+     f64    roundRow = 146.0;         //clocks a triangle row walked all the way round costs beyond its 4096 pixels (task_timing v49)
+     f64    rowAbove = 9.16;          //clocks per triangle row above the scissor (rdp_timing v50: 9.0 on DPC_CLOCK)
++    //emptyRow: without anti-aliasing a 1-cycle span writes a pixel only where the pixel's own sample (the row's first
++    //sub-scanline at the whole pixel) lies between the edges, taken in eighths of a pixel. A row whose span holds no
++    //such sample is walked but nothing is written: upright strips 2 to 6 eighths of a pixel wide cost 8.6 clocks a
++    //row where they miss the sample and 14.2 where they hold it (write-only), 26.4 to 29.9 and 52.0 to 55.9 with
++    //depth compare + write; leaning strips of 0.25 / 0.5 / 0.75 pixel hold it in 0.34 / 0.65 / 0.85 of their rows
++    //(task_timing v104, v105). The share of a one-pixel span's cost that such a row keeps: write-only, IMAGE_READ,
++    //Z_COMPARE + IMAGE_READ, Z_UPDATE
++    f64    emptyRow[4] = {0.60, 0.60, 0.69, 0.52};
+     f64    clipRow = 11.0;           //clocks for a triangle row with no pixel inside the scissor (rdp_timing v48; v36: 88 for an 8-row triangle off screen)
+     f64    sameBankNarrow = 1.10;    //depth-tested span with the depth buffer in the colour buffer's megabyte of RDRAM, up to 8 px (rdp_timing v35)
+     f64    sameBank1 = 1.20;         //the same, wider spans, 1-cycle
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index e152dec7..a6832edd 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -791,12 +791,22 @@ auto RDP::timingTriangle(const u64* ops, bool shade, bool texture, bool zbuffer)
+     if(x0 < timing.scissorX0) x0 = timing.scissorX0;
+     if(x1 > timing.scissorX1) x1 = timing.scissorX1;
+     if(x1 <= x0) continue;
++    f64 emptySave = 0.0;
++    if(timing.cycleType == 0 && !timing.antialias && (f64)row >= fyh && (f64)row < fyl) {  //the row's own sample line is inside the triangle
++      f64 ys = row;
++      f64 ea = fxh + fdxhdy * (ys - fyh);
++      f64 eb = ys < fym ? fxm + fdxmdy * (ys - fyh) : fxl + fdxldy * (ys - fym);
++      if(ea > eb) { f64 t = ea; ea = eb; eb = t; }
++      if(ceil(ceil(eb * 8.0) / 8.0) - ceil(floor(ea * 8.0) / 8.0) <= 0.0) {  //no whole pixel position in [left, right)
++        emptySave = timing.emptyRow[timing.zUpdate ? 3 : timing.zCompare ? 2 : timing.imageRead ? 1 : 0];
++      }
++    }
+     u32 pixels = (u32)(x1 - x0 + 0.5);
+     if(pixels == 0) pixels = 1;
+     if(pixels > widest) widest = pixels;
+     spans++;
+     if(zbuffer && !timing.zSourceT) timing.spanZ = zTop + dzde * (yc - fyh) - dzdx * xMajor;
+-    cycles += timingSpan((s32)floor(x0), row, pixels);
++    { f64 span = timingSpan((s32)floor(x0), row, pixels); cycles += emptySave > 0.0 ? span * emptySave : span; }
+   }
+   timing.spanZKnown = false;
+   //per-primitive overhead (can be slightly negative: setup overlaps the previous primitive)

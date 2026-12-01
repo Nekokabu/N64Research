@@ -1,0 +1,109 @@
+From 33600e8db3aff07ce6fac09d50d2e267b820c49e Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Thu, 26 Nov 2026 20:25:16 +0900
+Subject: [PATCH 50/77] n64: a span loses more to the VI in the megabyte the VI
+ shows (task_timing v52 / v53)
+
+task_timing v52 replayed four graphics tasks of Donkey Kong 64 (J) on
+the console. With the VI off the RDP's time agreed (-0.7 to +1.0% with
+the RDP alone); with the VI on, each long command took 1.18 times as
+long as with it off, against 1.14 in the model and 1.136 to 1.141 for
+Beetle Adventure Racing (J) in v51. The VI registers of the two titles
+differ in the gamma dither bit only, but Donkey Kong 64 has both frame
+buffers in megabyte 0: the VI shows the megabyte the RDP draws in.
+
+task_timing v53 ran the same lists with the RDP alone and the VI
+showing different places. Time of a command with the VI on over that
+with it off, in the picture, by drawing mode:
+
+  the VI shows                   1-cycle Z   2-cycle Z   no depth   fill*
+  megabyte 6 (nothing of the
+  list there)                    1.144       1.139       1.128      1.160
+  megabyte 0: the other frame
+  buffer / not a buffer /
+  the buffer drawn into          1.185-      1.189-      1.170-     1.155
+                                 1.188       1.194       1.176
+  megabyte 5: the depth buffer   1.186       1.176       1.128      1.206
+  (* the fill is the one that clears the depth buffer)
+
+Which buffer of the megabyte the VI shows makes no difference, and a
+span that does not use the depth buffer is not slowed by the VI
+showing its megabyte. A span's VI part now grows by 0.32 of itself when
+its colour image is in the megabyte the VI shows (+0.044 of the span's
+time), and by 0.29 when it uses the depth buffer and that is there
+(+0.039), in AA modes 0 and 1.
+
+  v53, DP interrupt with the VI on over the VI off, RDP alone
+                           console          before    now
+  megabyte 6               1.107-1.115      1.119-1.127 (unchanged)
+  megabyte 0               1.134-1.147      1.118-1.126  1.146-1.156
+  megabyte 5               1.130-1.145      1.122-1.131  1.140-1.152
+
+Donkey Kong 64 (J), the in-game log: start to DP interrupt -1.8% ->
+-0.8%, frames 8 / 382 / 36 (console 9 / 392 / 25). Beetle Adventure
+Racing (J) (frame buffers in megabytes 1 and 2, depth buffer in 3) and
+MGC 2011 (AA mode 2) are unchanged.
+
+Left: with the VI showing a megabyte the list does not use, the whole
+list is 1.0 to 1.2% too long in the model with the VI on; the long
+commands agree, so the short ones lose less to the VI than the model
+has it.
+---
+ ares/n64/rdp/rdp.hpp    | 11 +++++++++++
+ ares/n64/rdp/timing.cpp | 11 +++++++++--
+ 2 files changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index e686b06f..b7f1f263 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -154,6 +154,17 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     //Adventure Racing (AA mode 0/1, 320x16-bit): +16.5%, against +14.1% with the common factor (task_timing v51, eight
+     //runs of four lists, 45590 to 45820 at the end of the second clear; 44796 before, 45642 with this).
+     f64    viFill = 1.17;          //the VI's part of a fill span, times this (AA modes 0 / 1)
++    //A span costs more of the VI's time when the VI shows the megabyte it works in (task_timing v53: four lists of
++    //Donkey Kong 64 with the RDP alone and the VI showing different places; the time of each long command with the VI
++    //on over that with it off, in the picture). With the VI showing a megabyte the list does not use, the depth-buffered
++    //triangles take 1.133 to 1.144 times as long (the common factor: 1.136), a fill 1.160. With it showing the megabyte
++    //of the colour image - the buffer drawn into, the other frame buffer or no buffer at all, the same - 1.161 to 1.194
++    //and the triangles without depth 1.128 -> 1.170, 1.094 -> 1.148: +0.044 of the span's time, 0.32 of the VI's
++    //part. With it showing the megabyte of the depth buffer, the spans that use depth +0.039 (0.29), the others
++    //nothing, and the fill that clears the depth buffer 1.206. Donkey Kong 64 has both frame buffers in megabyte 0;
++    //Beetle Adventure Racing draws in megabyte 1 or 2 while the VI shows the other (1.135 to 1.146 there, v51).
++    f64    viSpanColour = 0.32;    //added to the VI's part of a span whose colour image is in the megabyte the VI shows (AA modes 0 / 1)
++    f64    viSpanDepth = 0.29;     //and of a span that reads or writes the depth buffer, when that is in the megabyte the VI shows
+     f64    viWidthScale = 1.77;    //AA 0/1: the factor over 1 grows by this per 640 bytes of line above 640: (1.324-1)/(1.117-1) = 1 + 1.77*(1280/640-1)
+     //the per-transfer losses below grow with the VI factor, each kind of transfer by its own amount: loss x (1 + (factor - 1) x scale).
+     //rdp_timing v56 (SP DMA and CPU loads beside four game lists, VI off and in the title's mode, the VI checked to be
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 4416ff1d..9a418d34 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -55,7 +55,7 @@ auto RDP::timingReset() -> void {
+   timing.contentionPlain = t.contentionPlain;
+   timing.spanPenalty = t.spanPenalty;
+   timing.contendCpu = t.contendCpu; timing.contendCpuI = t.contendCpuI; timing.contendCpuW = t.contendCpuW; timing.contendCpuU = t.contendCpuU; timing.contendCpuR = t.contendCpuR;
+-  timing.viFactorAA3 = t.viFactorAA3; timing.viFactorAA2 = t.viFactorAA2; timing.viFactorAA0 = t.viFactorAA0; timing.viFill = t.viFill;
++  timing.viFactorAA3 = t.viFactorAA3; timing.viFactorAA2 = t.viFactorAA2; timing.viFactorAA0 = t.viFactorAA0; timing.viFill = t.viFill; timing.viSpanColour = t.viSpanColour; timing.viSpanDepth = t.viSpanDepth;
+   timing.viWidthScale = t.viWidthScale;
+   timing.viContendDma = t.viContendDma; timing.viContendDmaAA2 = t.viContendDmaAA2; timing.viContendCpu = t.viContendCpu; timing.viContendCpuAA2 = t.viContendCpuAA2;
+   timing.contendRegister = t.contendRegister; timing.contendRegisterVi = t.contendRegisterVi; timing.dmaColor = t.dmaColor; timing.dmaDepth = t.dmaDepth; timing.dmaVi = t.dmaVi; timing.dmaViWrite = t.dmaViWrite; timing.dmaViUnit = t.dmaViUnit;
+@@ -420,7 +420,14 @@ auto RDP::timingSpan(s32 x, s32 y, u32 pixels, bool rectangle) -> f64 {
+   //other bus masters (CPU, RSP, VI) lengthen every span: measured as a factor on the span
+   f64 pipe = pixels * timing.pipeCycles;
+   if(cost < pipe) cost = pipe;
+-  cost = timingVi(cost * timingScale(timing.memoryBound), timing.cycleType == 3 && vi.io.antialias < 2 ? timing.viFill : 1.0);
++  //the VI's part of this span (see Timing::viFill, viSpanColour)
++  f64 share = timing.cycleType == 3 && vi.io.antialias < 2 ? timing.viFill : 1.0;
++  if(vi.active() && vi.io.antialias < 2) {
++    u32 megabyte = ((u32)vi.io.dramAddress & 0xffffff) >> 20;
++    if((timing.colorAddress & 0xffffff) >> 20 == megabyte) share += timing.viSpanColour;
++    if(timing.cycleType < 2 && (timing.zCompare || timing.zUpdate) && (timing.depthAddress & 0xffffff) >> 20 == megabyte) share += timing.viSpanDepth;
++  }
++  cost = timingVi(cost * timingScale(timing.memoryBound), share);
+   if(timing.memoryBound) {
+     cost += timing.spanPenalty;
+     //with the pixels outside the scissor charged (timingTriangle), the per-span prices can follow the
+-- 
+2.43.0
+

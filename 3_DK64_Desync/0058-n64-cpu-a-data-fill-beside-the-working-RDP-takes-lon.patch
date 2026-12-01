@@ -1,0 +1,95 @@
+From bcf71b5cc2511dd5fe65ada8d81ad9e013c03674 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Fri, 27 Nov 2026 23:18:58 +0900
+Subject: [PATCH 58/77] n64/cpu: a data fill beside the working RDP takes
+ longer in a megabyte the RDP or the VI uses
+
+task_timing v64 and v65 (console): a loop that reads DPC_CURRENT and one data
+line of megabyte N a round, beside three Beetle Adventure Racing lists. The
+number of rounds in the time of the list gives the time of a round. In a
+megabyte no one uses it is 46.0 to 47.9 ticks of Count, and more than that
+
+  colour buffer       +2.8 ticks with the VI off, +3.7 with the VI on
+  depth buffer        +2.5, and +2.8 to +3.3
+  what the VI shows   +2.8 to +3.0
+  display list        +0.4 to +0.7
+
+The model made no difference between the megabytes (-0.2 to 0), so the same
+loop made 5 to 13% more fills there than on the console (3 to 4% more in the
+other megabytes; that part is not explained yet and stays).
+
+The fill now waits 5.6 / 7.5 cycles longer in the megabyte of the colour
+buffer (VI off / VI in the picture), 5.0 / 6.2 in that of the depth buffer,
+5.8 in that of the picture the VI shows and 1.0 in that of the display list.
+
+Checked with data not used for the values:
+  task_timing v66, megabyte 2 and two fills a round in megabyte 3: the round
+    differs from the console's as in the megabytes no one uses (+1.3, -0.1).
+  task_timing v35, whole lists, a load loop without register reads, the task
+    and the RDP together, model - console: megabytes 1 / 2 / 3
+    +2.4 / +9.5 / +10.9% before, -1.1 / +3.3 / +5.4% now; the RDP alone
+    +0.4 / +6.5 / +9.8% before, -3.0 / +0.7 / +4.5% now (megabytes 0 and 4:
+    -2.9 to -3.2% before and now).
+
+Games: the Beetle Adventure Racing intro 2129 frames (2135 before, console
+2165), Donkey Kong 64 frames of 2 / 3 / 4 VI 8 / 377 / 40 (8 / 375 / 42,
+console 9 / 391 / 25).
+
+Instruction fills and write-backs in those megabytes are not measured.
+---
+ ares/n64/cpu/cpu.cpp | 14 ++++++++++++++
+ ares/n64/cpu/cpu.hpp | 13 +++++++++++++
+ 2 files changed, 27 insertions(+)
+
+diff --git a/ares/n64/cpu/cpu.cpp b/ares/n64/cpu/cpu.cpp
+index fff6b91e..5a0ecc10 100644
+--- a/ares/n64/cpu/cpu.cpp
++++ b/ares/n64/cpu/cpu.cpp
+@@ -208,6 +208,20 @@ auto CPU::rdpBusyStall(u32 cycles, f64 rdpClocks, u32 kind, u32 address) -> u32
+   if(rdp.timing.enable && rdp.timing.pending && !rdp.command.freeze) {
+     rdp.timingDelay(rdp.timingCpu(kind, rdpClocks, address));  //and the RDP loses the bus for the transfer
+     total += cycles;
++    if(kind == RDP::CpuDataFill && address < 0x0080'0000) {  //in a megabyte the RDP or the VI uses the fill waits longer
++      auto& t = rdp.timing;
++      u32 megabyte = address >> 20;
++      bool picture = vi.picture();
++      f64 place = 0.0;
++      if(megabyte == (t.colorAddress & 0xffffff) >> 20) place = PlaceStallColor[picture];
++      else if((t.depthSeen || t.depthLast) && megabyte == (t.depthAddress & 0xffffff) >> 20) place = PlaceStallDepth[picture];
++      else if(picture && megabyte == ((u32)vi.io.dramAddress & 0xffffff) >> 20) place = PlaceStallVi;
++      else if(!rdp.command.source && megabyte == (u32)rdp.command.current >> 20) place = PlaceStallList;
++      placeStallCarry += place;
++      u32 stall = (u32)placeStallCarry;
++      placeStallCarry -= stall;
++      total += stall;
++    }
+   }
+   return total;
+ }
+diff --git a/ares/n64/cpu/cpu.hpp b/ares/n64/cpu/cpu.hpp
+index c08fc730..2607a53c 100644
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -77,6 +77,19 @@ struct CPU : Thread {
+   //apart or alternate between two places (6.8 / 5.7 in a single unbroken run), an instruction fill 3.9 / 6.5
+   static constexpr f64 ViStallFill[2] = {3.9, 3.7}, ViStallIFill[2] = {5.6, 3.36};
+   enum : u32 { ViStallWriteBack = 2, ViStallUncached = 6 };
++  //A data line fill beside the working RDP takes the CPU longer in a megabyte the RDP or the VI uses. task_timing v64
++  //and v65 (console): a loop that reads DPC_CURRENT and one data line of megabyte N a round, beside three Beetle
++  //Adventure Racing lists. A round takes 46.0 to 47.9 ticks of Count in a megabyte no one uses and, more than that,
++  //  colour buffer +2.8 ticks (VI off) / +3.7 (VI on), depth buffer +2.5 / +2.8 to +3.3,
++  //  what the VI shows +2.8 to +3.0, the display list in work +0.4 to +0.7,
++  //where the model had -0.2 to 0: with the same loop it made 5 to 13% more fills than the console in those megabytes.
++  //Checked with data not used for the values: task_timing v66 (megabyte 2, two fills a round in megabyte 3) and the
++  //whole-list times of v35 (a load loop without register reads, megabytes 1 to 3: +2.4 / +9.5 / +10.9% before,
++  //-1.1 / +3.3 / +5.4% now). Instruction fills and write-backs there are not measured. Cycles: [0] VI off, [1] VI in
++  //the picture.
++  static constexpr f64 PlaceStallColor[2] = {5.6, 7.5}, PlaceStallDepth[2] = {5.0, 6.2};
++  static constexpr f64 PlaceStallVi = 5.8, PlaceStallList = 1.0;
++  f64  placeStallCarry = 0.0;
+   f64  viStallCycles = 0.0;  //the VI part of the stall for the transfer in progress
+   u32  busRow[8] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};  //the row (address >> 11) the CPU used last in each megabyte
+   bool busSame = true;       //the transfer in progress is in that row
+-- 
+2.43.0
+

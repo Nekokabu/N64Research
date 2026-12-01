@@ -1,0 +1,88 @@
+From 7a6de48836720fa71fff36094ec7b7d283abe9c5 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sun, 29 Nov 2026 16:41:42 +0900
+Subject: [PATCH 75/77] n64: cpu: what a cache line fill waits beside the busy
+ RDP, averaged over the phases
+
+task_timing v95 (console): beside the RDP a loop with one cache line fill
+a round locks to the RDP's use of the bus. Beside loads and state
+commands (VI off) a data fill every round waits 5.2 ticks of Count and
+costs the RDP 2.3 clocks; with a pause of 32 empty rounds it waits 1.4
+ticks and costs the RDP 8.7 clocks; an instruction fill does the
+opposite. The sum is about the same, who waits differs. With the RCP at
+rest the same loop agrees with the model within 0.6 ticks (VI off).
+
+A game's fills come at uneven intervals. task_timing v96 (console; the
+RDP alone on two lists of Beetle Adventure Racing, pauses of a random
+length of 0 to 15 and 0 to 63 rounds, the loop at rest taken off) gives
+the wait as an average, CPU cycles, [beside drawing / beside another
+command]:
+
+                      VI off         game's VI     before
+  data fill          4.8 / 3.7      5.8 / 5.4        4
+  instruction fill   4.6 / 4.5      5.8 / 5.7        6
+
+(four values each, two lists x two pause ranges, within 0.4 cycles of
+each other). A tenth of the time with the game's VI is blanking, so the
+table for the picture is 5.95 / 5.6 and 5.95 / 5.9. A store with its
+write-back needs no change beyond its fill.
+
+CPU::FillStall replaces the constant 4 and 6 cycles for fills while the
+RDP is busy, with the fraction carried from fill to fill. While the VI
+reads the picture in a mode without the three-line fetch (not measured)
+the old constants stay. The write-back keeps its 11 cycles.
+
+With it task_timing v96 gives the wait within 0.2 ticks for the fills in
+all twelve conditions and within 0.3 for the stores (-0.8 to +1.0
+before).
+---
+ ares/n64/cpu/cpu.cpp |  9 ++++++++-
+ ares/n64/cpu/cpu.hpp | 12 ++++++++++++
+ 2 files changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/ares/n64/cpu/cpu.cpp b/ares/n64/cpu/cpu.cpp
+index 1051ca2b..cd0e4f80 100644
+--- a/ares/n64/cpu/cpu.cpp
++++ b/ares/n64/cpu/cpu.cpp
+@@ -207,7 +207,14 @@ auto CPU::rdpBusyStall(u32 cycles, f64 rdpClocks, u32 kind, u32 address) -> u32
+   }
+   if(rdp.timing.enable && rdp.timing.pending && !rdp.command.freeze) {
+     rdp.timingDelay(rdp.timingCpu(kind, rdpClocks, address));  //and the RDP loses the bus for the transfer
+-    total += cycles;
++    if(kind <= RDP::CpuInstructionFill && !(vi.picture() && vi.io.antialias >= 2)) {  //a fill: the average over the phases of the RDP's bus use (FillStall)
++      fillStallCarry += FillStall[kind == RDP::CpuInstructionFill][!rdp.timingDrawing()][vi.picture()];
++      u32 stall = (u32)fillStallCarry;
++      fillStallCarry -= stall;
++      total += stall;
++    } else {
++      total += cycles;
++    }
+     if(kind == RDP::CpuDataFill && address < 0x0080'0000) {  //in a megabyte the RDP or the VI uses the fill waits longer
+       auto& t = rdp.timing;
+       u32 megabyte = address >> 20;
+diff --git a/ares/n64/cpu/cpu.hpp b/ares/n64/cpu/cpu.hpp
+index 2607a53c..fa9d9f73 100644
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -63,6 +63,18 @@ struct CPU : Thread {
+   auto icacheStall() -> void;
+   auto icacheBusyStall(u32 paddr) -> u32;
+   enum : u32 { ICacheFillStall = 6, DCacheFillStall = 4, DCacheWriteBackStall = 11 };
++  //What a cache line fill waits beside the busy RDP depends on when it comes: a loop with a steady rhythm locks to the
++  //RDP's bus use, and then either the CPU waits (5.2 ticks of Count for a data fill beside loads and state commands,
++  //the RDP losing 2.3 clocks) or it gets the bus at once and the RDP waits (1.4 ticks, 8.7 clocks); task_timing v95.
++  //A game's fills come at uneven intervals. task_timing v96 (console; pauses of a random length between the fills, two
++  //ranges, two lists of Beetle Adventure Racing; the same loop with the RCP at rest taken off) gives the average, in
++  //CPU cycles more than the 6 / 4 above: data fill +0.8 beside a triangle or a rectangle and -0.3 beside another
++  //command with the VI off, +1.8 and +1.4 with the game's VI; instruction fill -1.4 and -1.5, -0.2 and -0.3. A tenth
++  //of the time with the game's VI is blanking, hence the values for the picture below. The write-back stays, and so
++  //do the 6 / 4 while the VI reads the picture in a mode without the three-line fetch (not measured).
++  //[data, instruction][beside drawing, beside another command][VI off or blanking, the VI reading the picture]
++  static constexpr f64 FillStall[2][2][2] = {{{4.8, 5.95}, {3.7, 5.6}}, {{4.6, 5.95}, {4.5, 5.9}}};
++  f64  fillStallCarry = 0.0;
+   //What a line transfer takes with the RCP idle depends on the 2 KiB row of RDRAM it falls in (cpu_timing v19, 256
+   //transfers timed with the COP0 count, VI off): in the row the CPU used last in that megabyte a data line fills in
+   //34.1 cycles and an instruction line in 43.6, in another row in 41.5 and 51.1 (lines 16 to 256 bytes apart the low
+-- 
+2.43.0
+

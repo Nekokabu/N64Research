@@ -1,0 +1,291 @@
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 2529c0ab..a301a304 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -145,6 +145,20 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     f64    cpuColor[3] = {2.4, 5.8, 1.9};
+     f64    cpuDepth[3] = {1.5, 3.4, 2.15};
+     f64    cpuVi[3]    = {0.72, 1.8, 0.2}, cpuViAA2[3] = {0.38, 0.85, 0.2};
++    //rdp_timing v60: the share of a CPU transfer the RDP loses, by what it draws (weighted by the spans' time, per frame)
++    f64    cpuShareZ = 1.1, cpuShareZPower = 0.37;                //depth compare + update: x1.1 up to 8 pixels, then x (8 / width)^0.37
++    f64    cpuShareZCompare = 1.07, cpuShareZComparePower = 0.1;  //depth compare without update
++    f64    cpuShare = 1.0, shareWork = 0.0, shareDeficit = 0.0;   //the last finished frame's share; this frame's sums
++    bool   cpuShareOn = 0;         //HARNESS T_CPUSHARE=1 (trial after rdp_timing v60, not adopted: use with T_CPUX=10.4 T_CPUXI=6.3)
++    f64    modeDeficit = 0.0, cpuModeShare = 1.0;  //HARNESS T_CPUMODE=1 (trial after rdp_timing v61): what a CPU transfer costs by the render mode of the frame's primitives
++    f64    cpuModeAlpha = 0.30, cpuModeAtomic = 0.13, cpuModeBlend = 0.15;  //reduction while the RDP draws with alpha compare / ATOMIC_PRIM / blend without depth
++    bool   cpuModeOn = 0, alphaCompare = 0;
++    f64    loadWork = 0.0, fillWork = 0.0, cpuLoadShare = 0.0, cpuFillShare = 0.0;  //HARNESS T_CPUACT=1 (trial after rdp_timing v62): what a CPU transfer costs while the RDP loads a texture / fills
++    f64    cpuActLoad = 4.2, cpuActLoadI = 4.0, cpuActFill = 22.0, cpuActFillI = 22.0;
++    u32    cpuActOn = 0;
++    f64    lossData = 0.0, lossInstruction = 0.0, lossWork = 0.0;  //this frame: time x loss per transfer, and the time it covers
++    f64    cpuLossData = 9.95, cpuLossInstruction = 6.1;            //the last finished frame's average loss per data / instruction fill
++    f64    zPassLoss = 1.0;                                         //share of depth-tested pixels taken to pass for the loss: 1 / overdraw
+     bool   cpuPlace = 1;           //HARNESS T_CPUPLACE=0: no placement terms and the instruction fill's own VI scale (series v22, with T_CPUX=10.4 T_CPUXI=5.8)
+     f64    rspBeside = 0.0082, rspBesideVi = 6.4;  //HARNESS T_RSPRUN / T_RSPRUNVI
+     f64    dmaColor = 4.7, dmaDepth = 4.3;  //rdp_timing v57: an SP DMA in the megabyte of the colour / depth buffer
+diff --git a/ares/n64/rdp/render.cpp b/ares/n64/rdp/render.cpp
+index 1f040278..4d5cf8b1 100644
+--- a/ares/n64/rdp/render.cpp
++++ b/ares/n64/rdp/render.cpp
+@@ -638,6 +638,18 @@ auto RDP::syncTile() -> void {
+ //0x29
+ auto RDP::syncFull() -> void {
+   timing.depthLast = timing.depthSeen; timing.depthSeen = 0;  //did this frame use the depth buffer (rdp_timing v57)
++  if(timing.shareWork > 0.0) timing.cpuShare = 1.0 - timing.shareDeficit / timing.shareWork;  //rdp_timing v60
++  if(timing.shareWork > 0.0) timing.cpuModeShare = 1.0 - timing.modeDeficit / timing.shareWork;  //rdp_timing v61 (trial)
++  timing.modeDeficit = 0.0;
++  if(timing.shareWork > 0.0) { timing.cpuLoadShare = timing.loadWork / timing.shareWork; timing.cpuFillShare = timing.fillWork / timing.shareWork; }  //rdp_timing v62 (trial)
++  timing.loadWork = timing.fillWork = 0.0;
++  if(timing.shareWork > 0.0) {  //rdp_timing v60 to v68: triangle set-up, state commands and whatever else was not counted lose 4.6 / 4.4 clocks
++    f64 rest = timing.shareWork > timing.lossWork ? timing.shareWork - timing.lossWork : 0.0;
++    timing.cpuLossData = (timing.lossData + rest * 4.6) / (timing.lossWork + rest);
++    timing.cpuLossInstruction = (timing.lossInstruction + rest * 4.4) / (timing.lossWork + rest);
++  }
++  timing.lossData = timing.lossInstruction = timing.lossWork = 0.0;
++  timing.shareWork = timing.shareDeficit = 0.0;
+   if(!timing.enable) timing.syncFullCount++;
+   if(timing.enable) return;  //completion is signaled by the timing model (timingComplete)
+   if(!command.crashed) {
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 264b319d..10dc51c9 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -47,6 +47,10 @@
+ //while the RDP is frozen); the DP interrupt for a Sync_Full is raised, and the busy
+ //flags in DPC_STATUS cleared, once all work queued before it has completed.
+ 
++//HARNESS ARES_FEAT_LOG=1: where each list's time goes (FEAT line at every Sync_Full): spans by depth mode (0 none, 1 compare,
++//2 update, 3 both, 4 copy, 5 fill), image read and width (up to 2, 4, 8, 16, 32, 64, more), triangles, rectangles, texture loads
++static struct Feat { bool on = getenv("ARES_FEAT_LOG") != nullptr; bool rect = 0; f64 total = 0, tri = 0, rectTotal = 0, load = 0; f64 span[2][6][2][7] = {}; u32 n[2][6][2][7] = {}; f64 zfail = 0; u64 om = 0; struct M { u64 om = 0; f64 tri = 0; u32 tris = 0; f64 sp[2][7] = {}; u32 sn[2][7] = {}; }; M modes[128]; u32 nmodes = 0; auto mode() -> M& { for(u32 i = 0; i < nmodes; i++) if(modes[i].om == om) return modes[i]; if(nmodes < 127) nmodes++; modes[nmodes - 1] = M(); modes[nmodes - 1].om = om; return modes[nmodes - 1]; } } feat;
++
+ auto RDP::timingReset() -> void {
+   auto t = timing;  //preserve tunables
+   timing = {};
+@@ -59,7 +63,7 @@ auto RDP::timingReset() -> void {
+   timing.viFactorAA3 = t.viFactorAA3; timing.viFactorAA2 = t.viFactorAA2; timing.viFactorAA0 = t.viFactorAA0;
+   timing.viWidthScale = t.viWidthScale; timing.viWidthScaleAA2 = t.viWidthScaleAA2; timing.viNtscScale = t.viNtscScale; timing.viContendScale = t.viContendScale;
+   for(u32 n : range(3)) { timing.cpuList[n] = t.cpuList[n]; timing.cpuColor[n] = t.cpuColor[n]; timing.cpuDepth[n] = t.cpuDepth[n]; timing.cpuVi[n] = t.cpuVi[n]; timing.cpuViAA2[n] = t.cpuViAA2[n]; }
+-  timing.cpuPlace = t.cpuPlace; timing.rspBeside = t.rspBeside; timing.rspBesideVi = t.rspBesideVi; timing.dmaColor = t.dmaColor; timing.dmaDepth = t.dmaDepth; timing.dmaVi = t.dmaVi; timing.dmaViUnit = t.dmaViUnit; timing.dmaViGap = t.dmaViGap; timing.dmaViGapWrite = t.dmaViGapWrite;
++  timing.cpuPlace = t.cpuPlace; timing.cpuShareOn = t.cpuShareOn; timing.cpuLossData = t.cpuLossData; timing.cpuLossInstruction = t.cpuLossInstruction; timing.zPassLoss = t.zPassLoss; timing.cpuActOn = t.cpuActOn; timing.cpuActLoad = t.cpuActLoad; timing.cpuActLoadI = t.cpuActLoadI; timing.cpuActFill = t.cpuActFill; timing.cpuActFillI = t.cpuActFillI; timing.cpuModeOn = t.cpuModeOn; timing.cpuModeAlpha = t.cpuModeAlpha; timing.cpuModeAtomic = t.cpuModeAtomic; timing.cpuModeBlend = t.cpuModeBlend; timing.cpuShareZ = t.cpuShareZ; timing.cpuShareZPower = t.cpuShareZPower; timing.cpuShareZCompare = t.cpuShareZCompare; timing.cpuShareZComparePower = t.cpuShareZComparePower; timing.rspBeside = t.rspBeside; timing.rspBesideVi = t.rspBesideVi; timing.dmaColor = t.dmaColor; timing.dmaDepth = t.dmaDepth; timing.dmaVi = t.dmaVi; timing.dmaViUnit = t.dmaViUnit; timing.dmaViGap = t.dmaViGap; timing.dmaViGapWrite = t.dmaViGapWrite;
+   timing.dmaViAA2 = t.dmaViAA2; timing.dmaViUnitAA2 = t.dmaViUnitAA2; timing.dmaViGapAA2 = t.dmaViGapAA2; timing.dmaPlace = t.dmaPlace; timing.dmaViWrite = t.dmaViWrite;
+   timing.viContendDma = t.viContendDma; timing.viContendDmaAA2 = t.viContendDmaAA2; timing.viContendCpu = t.viContendCpu; timing.viContendCpuAA2 = t.viContendCpuAA2;
+   timing.viContendCpuI = t.viContendCpuI; timing.viContendCpuIAA2 = t.viContendCpuIAA2; timing.viContendKinds = t.viContendKinds;
+@@ -95,6 +99,8 @@ auto RDP::timingAudio(u32 address) -> void {
+ //queue 'cycles' RDP clocks of work (3 system clocks per RDP clock)
+ auto RDP::timingAdd(f64 cycles, f64 measured) -> void {
+   if(!timing.enable || cycles + measured <= 0.0) return;
++  timing.shareWork += cycles;
++  if(feat.on) feat.total += cycles + measured;
+   if(viWhole && !(viWholeAA2 && vi.io.antialias == 2)) cycles *= viModeFactor();  //HARNESS: T_VIWHOLE=1: the VI factor on the whole list in every mode
+   //in AA mode 2 (resample only, the MGC demo's) the VI slows the whole list, not only its spans and loads: the console's
+   //lists take 1.026 to 1.035 times as long with the VI on whatever they consist of (rdp_timing v29 / v42 / v53; the
+@@ -113,15 +119,27 @@ auto RDP::timingAdd(f64 cycles, f64 measured) -> void {
+ //RDP or the VI works (rdp_timing v59). 'address' is the RDRAM address of the transfer, ~0 when it is not known.
+ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+   if(!timing.cpuPlace) return clocks * contendScale(kind == CpuInstructionFill ? ContendCpuI : ContendCpu);  //HARNESS: series v22
+-  f64 extra = 0.0;
++  f64 extra = 0.0, base = clocks, place = 0.0;
+   if(kind < CpuUncachedWrite && address < 0x0080'0000) {
+     u32 megabyte = address >> 20;
+-    if(megabyte == (timing.colorAddress & 0xffffff) >> 20) clocks += timing.cpuColor[kind];
+-    else if((timing.depthSeen || timing.depthLast) && megabyte == (timing.depthAddress & 0xffffff) >> 20) clocks += timing.cpuDepth[kind];
+-    else if(!command.source && megabyte == (u32)command.current >> 20) clocks += timing.cpuList[kind];
++    if(megabyte == (timing.colorAddress & 0xffffff) >> 20) place = timing.cpuColor[kind];
++    else if((timing.depthSeen || timing.depthLast) && megabyte == (timing.depthAddress & 0xffffff) >> 20) place = timing.cpuDepth[kind];
++    else if(!command.source && megabyte == (u32)command.current >> 20) place = timing.cpuList[kind];
++    clocks += place;
+     if(vi.active() && megabyte == ((u32)vi.io.dramAddress & 0xffffff) >> 20) extra = vi.io.antialias < 2 ? timing.cpuVi[kind] : timing.cpuViAA2[kind];
+   }
+-  return clocks * contendScale(ContendCpu) + extra;
++  //'clocks' is the loss beside work that keeps the bus busy; scale the part that is not the place's by what the
++  //frame in flight (or the one before it) leaves free
++  if(timing.cpuActOn == 2) {  //what the RDP was doing in the last frame decides what a transfer costs it (rdp_timing v60 to v68)
++    if(kind == CpuInstructionFill) base = timing.cpuLossInstruction;
++    else base = base * timing.cpuLossData / 9.95;
++  } else
++  if(timing.cpuActOn) {  //HARNESS T_CPUACT: the base value holds for the time the RDP neither loads a texture nor fills
++    f64 rest = 1.0 - timing.cpuLoadShare - timing.cpuFillShare;
++    if(kind == CpuInstructionFill) base = base * rest + timing.cpuActLoadI * timing.cpuLoadShare + timing.cpuActFillI * timing.cpuFillShare;
++    else base = base * (rest + (timing.cpuActLoad * timing.cpuLoadShare + timing.cpuActFill * timing.cpuFillShare) / timing.contendCpu);
++  }
++  return (base * (timing.cpuShareOn ? timing.cpuShare : 1.0) * (timing.cpuModeOn ? timing.cpuModeShare : 1.0) + place) * contendScale(ContendCpu) + extra;
+ }
+ 
+ //another bus master held RDRAM for 'cycles' RDP clocks while the RDP had work in flight:
+@@ -373,6 +391,39 @@ auto RDP::timingSpan(s32 x, s32 y, u32 pixels) -> f64 {
+     if(viClass == 2) k = same ? k : 1.0;  //2: the same-megabyte part only
+     cost *= k;
+   }
++  { //what a CPU cache line transfer costs the RDP while it draws this span (data fill, instruction fill), by span width up to
++    //2, 4, 8, 16, 32, 64 pixels and beyond (rdp_timing v60 / v63 / v64 / v65 / v68)
++    static const f64 zReadPass[2][7]  = {{12.4, 12.4, 11.9, 11.2,  9.8, 10.5, 11.5}, {6.9, 6.9, 6.9, 7.1, 6.2, 6.65, 8.0}};
++    static const f64 zWritePass[2][7] = {{11.8, 11.8, 11.4, 11.0, 10.8, 10.5, 12.3}, {7.1, 7.1, 6.9, 6.7, 6.5, 6.3, 8.9}};
++    static const f64 zComparePass[2][7] = {{10.7, 11.7, 11.1, 10.4,  9.0,  9.2,  9.6}, {6.7, 7.3, 7.4, 6.5, 5.8, 5.6, 5.9}};
++    static const f64 zReadFail[2][7]  = {{ 9.7,  9.3,  8.6,  8.4,  6.3,  5.2,  5.7}, {5.1, 6.3, 6.1, 5.8, 4.5, 3.4, 2.9}};
++    static const f64 zWriteFail[2][7] = {{ 9.7,  9.3,  8.6,  7.5,  5.0,  3.2,  3.0}, {5.1, 6.0, 5.8, 5.0, 3.2, 1.9, 1.8}};
++    static const f64 blend[2][7]      = {{10.3, 11.0, 10.9, 10.8,  9.6, 10.5, 11.6}, {5.9, 6.2, 6.3, 6.9, 5.9, 6.4, 7.6}};
++    static const f64 writeOnly[2][7]  = {{13.6, 13.6, 13.3, 12.9, 13.4, 14.0,  5.5}, {9.4, 9.4, 8.3, 7.2, 6.5, 5.8, 3.6}};
++    u32 n = pixels <= 2 ? 0 : pixels <= 4 ? 1 : pixels <= 8 ? 2 : pixels <= 16 ? 3 : pixels <= 32 ? 4 : pixels <= 64 ? 5 : 6;
++    f64 d, i;
++    if(timing.cycleType == 3) { d = n >= 5 ? 12.15 : 7.1; i = n >= 5 ? 11.9 : 5.6; }
++    else if(timing.cycleType == 2) { d = 6.1; i = 4.6; }
++    else if(!timing.zCompare && !timing.zUpdate) {
++      if(timing.imageRead) { d = blend[0][n]; i = blend[1][n]; }
++      else if(feat.rect) { d = 8.8; i = 4.6; }
++      else { d = writeOnly[0][n]; i = writeOnly[1][n]; }
++    } else {
++      auto pass = !timing.zUpdate ? zComparePass : timing.imageRead ? zReadPass : zWritePass;
++      auto fail = timing.imageRead ? zReadFail : zWriteFail;
++      f64 q = timing.zCompare ? timing.zPassLoss : 1.0;
++      d = q * pass[0][n] + (1.0 - q) * fail[0][n];
++      i = q * pass[1][n] + (1.0 - q) * fail[1][n];
++    }
++    timing.lossData += cost * d; timing.lossInstruction += cost * i; timing.lossWork += cost;
++  }
++  if(feat.on) {
++    u32 zc = timing.cycleType >= 2 ? 4 + (timing.cycleType == 3) : (timing.zCompare ? 1 : 0) | (timing.zUpdate ? 2 : 0);
++    u32 wb = pixels <= 2 ? 0 : pixels <= 4 ? 1 : pixels <= 8 ? 2 : pixels <= 16 ? 3 : pixels <= 32 ? 4 : pixels <= 64 ? 5 : 6;
++    feat.span[feat.rect][zc][timing.imageRead & 1][wb] += cost; feat.n[feat.rect][zc][timing.imageRead & 1][wb]++;
++    if(zc == 1 || zc == 3) feat.zfail += cost * (1.0 - timing.zPassFraction);
++    { auto& m = feat.mode(); m.sp[feat.rect][wb] += cost; m.sn[feat.rect][wb]++; }
++  }
+   return cost;
+ }
+ 
+@@ -540,7 +591,15 @@ auto RDP::timingTriangle(const u64* ops, bool shade, bool texture, bool zbuffer)
+     if(pixels > widest) widest = pixels;
+     spans++; spanPixels += pixels;
+     if(pixels > 16) spanWideTotal += spanWide * (f64)(pixels - 16);  //HARNESS T_SPWIDE
+-    cycles += timingSpan((s32)floor(x0), row, pixels);
++    f64 span = timingSpan((s32)floor(x0), row, pixels);
++    cycles += span;
++    //what share of a CPU transfer the RDP loses while it draws this span (rdp_timing v60): depth-buffered spans leave
++    //the bus free for part of their time, the more the longer they are
++    if(timing.cycleType < 2 && timing.zCompare) {
++      f64 share = timing.zUpdate ? timing.cpuShareZ * (pixels > 8 ? pow(8.0 / pixels, timing.cpuShareZPower) : 1.0)
++                                 : timing.cpuShareZCompare * (pixels > 8 ? pow(8.0 / pixels, timing.cpuShareZComparePower) : 1.0);
++      timing.shareDeficit += span * (1.0 - share);
++    }
+   }
+   //per-primitive overhead (can be slightly negative: setup overlaps the previous primitive)
+   if(timing.atomicPrim) cycles += atomicCost;                                     //HARNESS T_ATOMIC: v24 DK64 om_no_atomic -3.2% = 20 clk per triangle
+@@ -588,6 +647,8 @@ auto RDP::timingTriangle(const u64* ops, bool shade, bool texture, bool zbuffer)
+     u32 b = spans == 0 ? 0 : spans == 1 ? 1 : spans == 2 ? 2 : spans <= 4 ? 3 : spans <= 8 ? 4 : spans <= 16 ? 5 : spans <= 32 ? 6 : 7;
+     triHistN[c][b]++; triHistC[c][b] += cycles; triHistS[c][b] += spans; triHistP[c][b] += spanPixels; triHistA[c][b] += rowsAbove;
+   }
++  if(feat.on) { feat.tri += cycles; auto& m = feat.mode(); m.tri += cycles; m.tris++; }
++  if(timing.cycleType < 2) timing.modeDeficit += cycles * ((timing.alphaCompare ? timing.cpuModeAlpha : 0.0) + (timing.atomicPrim ? timing.cpuModeAtomic : 0.0) + (timing.imageRead && !timing.zCompare && !timing.zUpdate ? timing.cpuModeBlend : 0.0));  //HARNESS T_CPUMODE
+   timingAdd(cycles, timingPlacement(rowStart));
+ }
+ 
+@@ -605,12 +666,17 @@ auto RDP::timingRectangle(s32 x0, s32 y0, s32 x1, s32 y1, bool fill) -> void {
+   u8* saved = timing.debugFrame;
+   static bool paintAll = getenv("ARES_SIL_ALL") != nullptr;
+   if(!fill && width >= 200 && !paintAll) timing.debugFrame = nullptr;  //don't paint full-screen overlays
++  feat.rect = 1;
+   if(width && py1 > py0) {
+     for(s32 row = py0; row < py1; row++) cycles += timingSpan(px0, row, width);
+   }
++  feat.rect = 0;
+   timing.debugFrame = saved;
+   cycles += rdp_tm_prim_overhead((enum rdp_tm_mode)timing.mode, width ? width : 1);
+   timing.frameModeCycles[32 + (timing.mode & 31)] += cycles;  //HARNESS
++  if(feat.on) feat.rectTotal += cycles;
++  if(timing.cycleType == 3) timing.fillWork += cycles;  //HARNESS T_CPUACT
++  if(timing.cycleType < 2) timing.modeDeficit += cycles * ((timing.alphaCompare ? timing.cpuModeAlpha : 0.0) + (timing.atomicPrim ? timing.cpuModeAtomic : 0.0) + (timing.imageRead && !timing.zCompare && !timing.zUpdate ? timing.cpuModeBlend : 0.0));  //HARNESS T_CPUMODE
+   timingAdd(cycles, timingPlacement(py0));
+ }
+ 
+@@ -645,6 +711,17 @@ auto RDP::timingStep(u32 clocks) -> u32 {
+ //a Sync_Full has finished executing: signal the CPU
+ auto RDP::timingComplete() -> void {
+   static bool syncLog = getenv("ARES_SYNC_LOG") != nullptr;  //HARNESS
++  if(feat.on) {
++    fprintf(stderr, "FEAT %llu total=%.0f tri=%.0f rect=%.0f load=%.0f zfail=%.0f zpass=%.3f", (unsigned long long)timing.syncFullCount, feat.total, feat.tri, feat.rectTotal, feat.load, feat.zfail, timing.zPassFraction);
++    for(u32 r : range(2)) for(u32 z : range(6)) for(u32 i : range(2)) for(u32 w : range(7)) if(feat.n[r][z][i][w]) fprintf(stderr, " %u%u%u%u=%.0f:%u", r, z, i, w, feat.span[r][z][i][w], feat.n[r][z][i][w]);
++    fprintf(stderr, "\n");
++    for(u32 mi = 0; mi < feat.nmodes; mi++) { auto& m = feat.modes[mi];
++      fprintf(stderr, "FMODE %llu om=%016llx tri=%.0f n=%u", (unsigned long long)timing.syncFullCount, (unsigned long long)m.om, m.tri, m.tris);
++      for(u32 r : range(2)) for(u32 w : range(7)) if(m.sn[r][w]) fprintf(stderr, " %u%u=%.0f:%u", r, w, m.sp[r][w], m.sn[r][w]);
++      fprintf(stderr, "\n");
++    }
++    bool on = feat.on; u64 om = feat.om; feat = Feat(); feat.on = on; feat.om = om;
++  }
+   if(syncLog) fprintf(stderr, "SYNC %llu t=%lld sub=%llu done=%llu pend=%llu cyc=%llu delay=%llu delayCalls=%llu delaySkipped=%llu busy=%llu elapsed=%llu rdpclk=%lld px=%llu spans=%llu prims=%llu rects=%llu fill=%llu pipe=%llu mem=%llu load=%llu\n", (unsigned long long)timing.syncFullCount, (long long)(cpu.clockEpoch + cpu.Thread::clock), (unsigned long long)timing.submitted, (unsigned long long)timing.completed, (unsigned long long)timing.pending, (unsigned long long)timing.frameCycles, (unsigned long long)timing.frameDelay, (unsigned long long)timing.frameDelayCalls, (unsigned long long)timing.frameDelaySkipped, (unsigned long long)timing.busyUnits, (unsigned long long)timing.elapsedUnits, (long long)Thread::clock, (unsigned long long)timing.framePixels, (unsigned long long)timing.frameSpans, (unsigned long long)timing.framePrims, (unsigned long long)timing.frameRects, (unsigned long long)timing.frameFillPixels, (unsigned long long)timing.framePipe, (unsigned long long)timing.frameMem, (unsigned long long)timing.frameLoadBytes);
+   if(syncLog) { fprintf(stderr, "DMAGAP rd"); for(u32 b : range(6)) fprintf(stderr, " %u", rsp.dmaGapHist[0][b]); fprintf(stderr, " wr"); for(u32 b : range(6)) fprintf(stderr, " %u", rsp.dmaGapHist[1][b]); fprintf(stderr, "\n"); }
+   memset(rsp.dmaGapHist, 0, sizeof rsp.dmaGapHist);
+@@ -678,6 +755,7 @@ auto RDP::timingComplete() -> void {
+       if(f > 1.0) f = 1.0;
+       if(f < 0.5) f = 0.5;
+       timing.zPassFraction = f;
++      timing.zPassLoss = 1.0 / n;  //for what a CPU transfer costs: what is drawn over something else is taken to fail (rdp_timing v65 / v67: Donkey Kong 64 0.56 measured, 0.57 here)
+     }
+   }
+   timing.frameZPixels = 0; timing.frameZCover = 0; if(zCoverage) memset(timing.zMask, 0, sizeof(timing.zMask));
+@@ -844,6 +922,8 @@ auto RDP::timingCommand(const u64* ops, u32 length) -> void {
+ 
+   case 0x2f: { //Set_Other_Modes
+     timing.cycleType = n2(op >> 52);
++    feat.om = op;  //HARNESS
++    timing.alphaCompare = n1(op >> 0);  //HARNESS T_CPUMODE
+     timing.imageRead = n1(op >>  6);
+     timing.zUpdate   = n1(op >>  5);
+     timing.zCompare  = n1(op >>  4);
+@@ -855,14 +935,14 @@ auto RDP::timingCommand(const u64* ops, u32 length) -> void {
+   case 0x30: { //Load_TLUT
+     s32 s0 = n12(op >> 44) >> 2, s1 = n12(op >> 12) >> 2;
+     u32 count = s1 >= s0 ? s1 - s0 + 1 : 0;
+-    { f64 c_ = rdp_tm_load_tlut(count) * timingScale(false); timing.frameModeCycles[64] += c_; timingAdd(c_); }
++    { f64 c_ = rdp_tm_load_tlut(count) * timingScale(false); timing.frameModeCycles[64] += c_; if(feat.on) feat.load += c_; timing.loadWork += c_; timing.lossData += c_ * 4.2; timing.lossInstruction += c_ * 4.0; timing.lossWork += c_; timingAdd(c_); }
+   } break;
+ 
+   case 0x33: { //Load_Block
+     s32 s0 = n12(op >> 44), s1 = n12(op >> 12);
+     u32 texels = s1 >= s0 ? s1 - s0 + 1 : 0;
+     u32 bytes = texelBytes2(texels) >> 1;
+-    { f64 c_ = rdp_tm_load_block((bytes + 1) >> 1) * timingScale(false); timing.frameModeCycles[64] += c_; timingAdd(c_); }
++    { f64 c_ = rdp_tm_load_block((bytes + 1) >> 1) * timingScale(false); timing.frameModeCycles[64] += c_; if(feat.on) feat.load += c_; timing.loadWork += c_; timing.lossData += c_ * 4.2; timing.lossInstruction += c_ * 4.0; timing.lossWork += c_; timingAdd(c_); }
+   } break;
+ 
+   case 0x34: { //Load_Tile
+@@ -877,7 +957,7 @@ auto RDP::timingCommand(const u64* ops, u32 length) -> void {
+     //rows of the source image further apart than 512 / 1024 bytes cost 1.2 / 2.3 clocks more each (rdp_timing v34: a 32x32
+     //RGBA16 tile out of a 320-pixel-wide image +4.8%, out of a 640-pixel-wide one +8.5%)
+     f64 strideCost = stride >= 1024 ? timing.loadStrideWide : stride >= 512 ? timing.loadStride : 0.0;
+-    { f64 c_ = (rdp_tm_load_tile(address, stride, rowBytes, h) + strideCost * h) * timingScale(false); timing.frameModeCycles[64] += c_; timingAdd(c_); }
++    { f64 c_ = (rdp_tm_load_tile(address, stride, rowBytes, h) + strideCost * h) * timingScale(false); timing.frameModeCycles[64] += c_; if(feat.on) feat.load += c_; timing.loadWork += c_; timing.lossData += c_ * 4.2; timing.lossInstruction += c_ * 4.0; timing.lossWork += c_; timingAdd(c_); }
+   } break;
+ 
+   case 0x36: { //Fill_Rectangle
+diff --git a/headless/main.cpp b/headless/main.cpp
+index b82ae7c2..cac71ef7 100644
+--- a/headless/main.cpp
++++ b/headless/main.cpp
+@@ -294,6 +294,18 @@ int main(int argc, char** argv) {
+     if(auto v = getenv("T_DMAPLACE")) rdp.timing.dmaPlace = atoi(v);
+     if(auto v = getenv("T_RSPRUN")) rdp.timing.rspBeside = atof(v);
+     if(auto v = getenv("T_CPUPLACE")) rdp.timing.cpuPlace = atoi(v);
++    if(auto v = getenv("T_CPUSHARE")) rdp.timing.cpuShareOn = atoi(v);
++    if(auto v = getenv("T_CPUMODE")) rdp.timing.cpuModeOn = atoi(v);
++    if(auto v = getenv("T_CPUACT")) rdp.timing.cpuActOn = atoi(v);
++    if(auto v = getenv("T_CPUAL")) rdp.timing.cpuActLoad = atof(v);
++    if(auto v = getenv("T_CPUALI")) rdp.timing.cpuActLoadI = atof(v);
++    if(auto v = getenv("T_CPUAF")) rdp.timing.cpuActFill = atof(v);
++    if(auto v = getenv("T_CPUAFI")) rdp.timing.cpuActFillI = atof(v);
++    if(auto v = getenv("T_CPUMA")) rdp.timing.cpuModeAlpha = atof(v);
++    if(auto v = getenv("T_CPUMT")) rdp.timing.cpuModeAtomic = atof(v);
++    if(auto v = getenv("T_CPUMB")) rdp.timing.cpuModeBlend = atof(v);
++    if(auto v = getenv("T_CPUSHZ")) rdp.timing.cpuShareZ = atof(v);
++    if(auto v = getenv("T_CPUSHZP")) rdp.timing.cpuShareZPower = atof(v);
+     if(auto v = getenv("T_RSPRUNVI")) rdp.timing.rspBesideVi = atof(v);
+     if(auto v = getenv("T_DMACOL")) rdp.timing.dmaColor = atof(v);
+     if(auto v = getenv("T_DMADEP")) rdp.timing.dmaDepth = atof(v);
+@@ -355,7 +367,7 @@ int main(int argc, char** argv) {
+     if(auto v = getenv("T_DMA_VI")) rsp.dmaViFactor = atof(v);
+     if(auto v = getenv("T_DMA_CPUX")) rsp.dmaCpuPenalty = atoi(v);
+     if(auto v = getenv("T_STALL_DMA")) rsp.dmaCpuStall = atoi(v);
+-    if(auto v = getenv("T_ZPASS")) rdp.timing.zPassFraction = atof(v), rdp.timing.zPassAuto = false;
++    if(auto v = getenv("T_ZPASS")) rdp.timing.zPassFraction = atof(v), rdp.timing.zPassLoss = atof(v), rdp.timing.zPassAuto = false;
+   }
+   if(auto v = getenv("ARES_RDP_TIMING")) {
+     using namespace ares::Nintendo64;

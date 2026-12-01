@@ -1,0 +1,176 @@
+From f797923807eb577b35482c85354eba2842c71be5 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Mon, 23 Nov 2026 20:41:31 +0900
+Subject: [PATCH 43/77] n64: RCP register reads start on the system clock, SP
+ DMA transfers with the RSP halted, rows a transfer crosses, an interrupt's
+ cost (cpu_timing v23)
+
+cpu_timing v23 (NTSC console, RCP idle, RSP halted): loops of four instructions
+with reads of SP_STATUS, MI_INTR and uncached RDRAM; an SP DMA transfer started by
+the CPU and SP_STATUS read once d instruction slots later, d searched for the
+smallest at which the transfer is over; SP interrupts into a handler that counts.
+
+CPU cycles a round beyond four nops, console (model before):
+
+  lw SP_STATUS                              21.5  (21.5)
+  lw SP_STATUS; andi (uses it)              23.0  (22.5)
+  lw; andi; lw; andi                        44.0  (45.0)
+  lw SP_STATUS; lw SP_STATUS                42.5  (43.0)
+  lw SP_STATUS; nop; lw SP_STATUS; nop      44.0  (43.0)
+  lw MI_INTR / lw MI_INTR; andi             11.0 / 11.0  (11.0 / 12.0)
+
+Every round is a multiple of 1.5 cycles long: the CPU's bus runs on the system
+clock, two thirds of the CPU's. A read of an RCP register now starts on that
+clock's next edge and takes 21 cycles from there (MI 10, DMEM and IMEM 27). The
+model's rounds then equal the console's in all of these loops.
+
+The smallest d at which a transfer is over, console (model before | now):
+
+  read  8 / 64 / 208 bytes       23 / 32 / 63      (24 / 36 / 69 | 19 / 33 / 64)
+  read  1024 / 4096 bytes        243 / 942         (253 / 951 | 243 / 942)
+  write 8 / 64 / 1024 bytes      8 / 21 / 222      (12 / 24 / 231 | 10 / 21 / 222)
+  behind a transfer in another 2 KiB row: +7 or +8 read, +5 to +9 write (+7)
+
+- With the RSP halted, which is when the CPU loads a task, a transfer's fixed part
+  is 37 clocks (read) and 17 (write) instead of 44 and 22, and it moves 8 bytes in
+  3.52 and 3.35 clocks instead of 3.63 and 3.44 (task_timing v40 and v41 measured
+  those with the RSP running its loop).
+- Every row of RDRAM a transfer goes on into costs 23 clocks: 4096 bytes from the
+  middle of a row cross two and take 942 cycles, not 919 as 1024 bytes scaled up.
+  task_timing v41's transfers one behind the other, 352 bytes each, took 1.2 to
+  1.9 RSP cycles more a transfer, which is the same per row crossed.
+- An interrupt costs one cycle more than another exception: 30.0 cycles a round
+  with one interrupt in it against 29.0.
+
+Not in the model: a write that clears an interrupt reaches the CPU's interrupt
+line 13 to 21 cycles later (a handler with fewer instructions between that write
+and eret is entered twice: 512 entries in 256 rounds); a read of SP_STATUS while a
+transfer runs takes about a cycle longer (cpu_timing v22's polls: 28 cycles apart,
+27 here); the transfer of 8 bytes read (23, model 19).
+
+Games (harness) as before: Beetle Adventure Racing intro 228 / 319 frames, Donkey
+Kong 64 deltas 14 / 372 / 39, MGC 2011 "@" -4 VI. cpu_timing v19 and v20 as before.
+---
+ ares/n64/cpu/cpu.hpp        | 6 +++++-
+ ares/n64/cpu/exceptions.cpp | 2 +-
+ ares/n64/cpu/memory.cpp     | 2 ++
+ ares/n64/memory/io.hpp      | 2 +-
+ ares/n64/mi/mi.cpp          | 2 +-
+ ares/n64/rsp/dma.cpp        | 6 ++++--
+ ares/n64/rsp/rsp.hpp        | 8 ++++++--
+ 7 files changed, 20 insertions(+), 8 deletions(-)
+
+diff --git a/ares/n64/cpu/cpu.hpp b/ares/n64/cpu/cpu.hpp
+index 0320efef..8af2228d 100644
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -105,7 +105,7 @@ struct CPU : Thread {
+   enum : u32 { RcpWriteClocks = 21, MiWriteClocks = 6, BusTurnaroundCycles = 9, ReadBehindWriteClocks = 9 };
+   //an exception and the eret that ends it cost 4 cycles together (cpu_timing v22: syscall and break into a handler
+   //of five instructions; how they divide is not measured)
+-  enum : u32 { ExceptionCycles = 2, EretCycles = 2 };
++  enum : u32 { ExceptionCycles = 2, EretCycles = 2, InterruptCycles = 1, SpMemoryReadClocks = 12 };  //InterruptCycles: what an interrupt costs over another exception (cpu_timing v23)
+   enum : u32 { UncachedWriteStall = 15 };  //while the RDP draws (rdp_timing v17: 33 cycles per uncached write)
+   s64 clockEpoch = 0;          //Thread::clock is reset at every synchronize(); epoch + clock is monotonic
+   s64 busFreeAt = 0;           //when the last posted write leaves the bus
+@@ -114,6 +114,10 @@ struct CPU : Thread {
+   bool wbPending = false;      //a dirty line waits to be written back after the fill that evicted it
+   auto busNow() const -> s64 { return clockEpoch + Thread::clock; }
+   auto busWait() -> void { s64 now = busNow(); if(busFreeAt > now) step((u32)(busFreeAt - now)); wbCount = 0; }
++  //the CPU's bus runs on the system clock, two thirds of its own (three half cycles): a read of an RCP register
++  //starts on that clock's next edge (cpu_timing v23: loops with one or two reads of SP_STATUS take a multiple of
++  //1.5 cycles a round)
++  auto busAlign() -> void { s64 phase = busNow() % 3; if(phase < 0) phase += 3; if(phase) step((u32)(3 - phase)); }
+   auto busWaitRead() -> void { s64 now = busNow(), until = busFreeAt - ReadBehindWriteClocks; if(until > now) step((u32)(until - now)); wbCount = 0; }
+   auto busWaitFill() -> void {
+     s64 now = busNow(), until = busFreeAt + BusTurnaroundCycles * 2;
+diff --git a/ares/n64/cpu/exceptions.cpp b/ares/n64/cpu/exceptions.cpp
+index 94410d18..160d835d 100644
+--- a/ares/n64/cpu/exceptions.cpp
++++ b/ares/n64/cpu/exceptions.cpp
+@@ -1,5 +1,5 @@
+ auto CPU::Exception::trigger(u32 code, u32 coprocessor, bool tlbMiss) -> void {
+-  self.step(CPU::ExceptionCycles * 2);
++  self.step((CPU::ExceptionCycles + (code == 0 ? CPU::InterruptCycles : 0)) * 2);
+   self.debugger.exception(code);
+   if (code != 0) {  //ignore interrupt exceptions
+     reportGDBException(code, self.ipu.pc); 
+diff --git a/ares/n64/cpu/memory.cpp b/ares/n64/cpu/memory.cpp
+index 07b52bee..085877b1 100644
+--- a/ares/n64/cpu/memory.cpp
++++ b/ares/n64/cpu/memory.cpp
+@@ -171,6 +171,8 @@ auto CPU::read(PhysAccess access) -> maybe<u64> {
+   if(context.littleEndian()) paddr = reverseEndianPaddr<Size>(paddr);
+   if(access.cache) return dcache.read<Size>(access.vaddr, paddr);
+   busWaitRead();  //a read waits for the writes posted before it (v14/v18), less the end of the last one (v22)
++  if(paddr >= 0x0400'0000 && paddr < 0x0490'0000) busAlign();
++  if(paddr >= 0x0400'0000 && paddr < 0x0404'0000) step(SpMemoryReadClocks);
+   //RDRAM: the RCP devices charge their own cost. While the RDP works the read takes longer and holds it up (task_timing v29)
+   if(paddr < 0x03f0'0000) { busRowUse(paddr); viStallCycles = ViStallUncached; }
+   if(paddr < 0x03f0'0000) step(UncachedReadClocks[busSame] + rdpBusyStall(UncachedReadStall, rdp.timing.contendCpuR, RDP::CpuUncachedRead, paddr) * 2);
+diff --git a/ares/n64/memory/io.hpp b/ares/n64/memory/io.hpp
+index de0c86f3..9ed11ab2 100644
+--- a/ares/n64/memory/io.hpp
++++ b/ares/n64/memory/io.hpp
+@@ -1,6 +1,6 @@
+ template<typename T>
+ struct RCP {  //A device which is part of RCP
+-  const u32 DefaultReadClocks = 43;  //an RCP register read stalls the CPU for 22.5 cycles in all (cpu_timing v20: SP_STATUS; MI: 12). Clocks = half cycles
++  const u32 DefaultReadClocks = 42;  //an RCP register read takes 21 CPU cycles from the edge of the system clock it starts on (cpu_timing v23: SP_STATUS; MI: 10). Clocks = half cycles
+   const u32 DefaultWriteCycles = 0;  //not implemented until we implement the CPU write queue
+   u32 readCycles = 0;  //a device whose registers answer faster sets this (MI)
+ 
+diff --git a/ares/n64/mi/mi.cpp b/ares/n64/mi/mi.cpp
+index e6b17ae8..029f8a02 100644
+--- a/ares/n64/mi/mi.cpp
++++ b/ares/n64/mi/mi.cpp
+@@ -55,7 +55,7 @@ auto MI::poll() -> void {
+ }
+ 
+ auto MI::power(bool reset) -> void {
+-  readCycles = 11;  //an MI register read stalls the CPU for 12 cycles in all (cpu_timing v20; v14 read 11)
++  readCycles = 10;  //an MI register read takes 10 cycles from the system clock edge it starts on (cpu_timing v23)
+   irq = {};
+   io = {};
+ }
+diff --git a/ares/n64/rsp/dma.cpp b/ares/n64/rsp/dma.cpp
+index 77c767ec..3ac98774 100644
+--- a/ares/n64/rsp/dma.cpp
++++ b/ares/n64/rsp/dma.cpp
+@@ -49,10 +49,12 @@ auto RSP::dmaTransferStart(Thread& thread, bool chained) -> void {
+     dma.current = dma.pending;
+     dma.busy    = dma.full;
+     dma.full    = {0,0};
+-    u32 clocks = dmaClocks(dma.current.length, dma.busy.read), head = 0;
+-    if(!chained) head += dma.busy.read ? DmaClocksRead : DmaClocksWrite;
++    bool halted = status.halted;
++    u32 clocks = dmaClocks(dma.current.length, dma.busy.read, halted), head = 0;
++    if(!chained) head += dma.busy.read ? (halted ? DmaClocksReadHalted : DmaClocksRead) : (halted ? DmaClocksWriteHalted : DmaClocksWrite);
+     u32 megabyte = (u32)dma.current.dramAddress >> 20 & 7, row = (u32)dma.current.dramAddress >> 11;
+     if(dma.row[megabyte] != row) head += DmaClocksRow;
++    clocks += ((((u32)dma.current.dramAddress + (u32)dma.current.length + 7) >> 11) - row) * DmaClocksCross;
+     dma.row[megabyte] = ((u32)dma.current.dramAddress + (u32)dma.current.length) >> 11;
+     dmaQueue(clocks + head, thread, head);
+     rdp.timingDelay(dmaContention(true));  //the RDP loses the bus meanwhile
+diff --git a/ares/n64/rsp/rsp.hpp b/ares/n64/rsp/rsp.hpp
+index a0db4166..4cc89ce6 100644
+--- a/ares/n64/rsp/rsp.hpp
++++ b/ares/n64/rsp/rsp.hpp
+@@ -282,8 +282,12 @@ struct RSP : Thread, Memory::RCP<RSP> {
+   //(rsp_timing v16's 38 cycles for 8 bytes were a whole iteration of its kernel less an empty loop: the kernel's
+   //eight instructions and its polling were in it. With that value the RSP's part of the graphics tasks of
+   //task_timing v39 took 1.6 to 3.9 % longer than on the console.)
+-  enum : u32 { DmaClocksRead = 44, DmaClocksWrite = 22, DmaClocksRow = 15 };
+-  static constexpr auto dmaClocks(u32 length, bool read) -> u32 { return (length + 8) * (read ? 363 : 344) / 800; }
++  //while the RSP is halted - a transfer the CPU starts to load a task - the fixed parts and the rates are a little
++  //lower, and every 2 KiB row of RDRAM a transfer goes on into costs 23 clocks (cpu_timing v23: the CPU reads
++  //SP_STATUS once, a given number of cycles after it wrote the length; task_timing v41's transfers one behind the
++  //other took 1.2 to 1.9 RSP cycles more each, 352 bytes at a time)
++  enum : u32 { DmaClocksRead = 44, DmaClocksWrite = 22, DmaClocksRow = 15, DmaClocksReadHalted = 37, DmaClocksWriteHalted = 17, DmaClocksCross = 23 };
++  static constexpr auto dmaClocks(u32 length, bool read, bool halted = false) -> u32 { return (length + 8) * (read ? (halted ? 352 : 363) : (halted ? 335 : 344)) / 800; }
+   //the DMA shares RDRAM with the VI and the CPU (rsp_timing v19): in the games' 320x240 AA modes it takes
+   //18% longer (4% in the ROM's replicate mode), and every CPU cache line transfer that overlaps it delays
+   //it by about 18 RCP clocks while that transfer itself waits about 19 CPU cycles (a 3.5 KiB DMA beside a
+-- 
+2.43.0
+

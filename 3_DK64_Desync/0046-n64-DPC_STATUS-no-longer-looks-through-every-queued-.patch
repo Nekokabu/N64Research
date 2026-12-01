@@ -1,0 +1,93 @@
+From 377fb0ac0ffd5c1fc91c4a44a6eac6677fd72900 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Tue, 24 Nov 2026 00:08:55 +0900
+Subject: [PATCH 46/77] n64: DPC_STATUS no longer looks through every queued
+ range at each read
+
+Since "DPC_START stays pending until the RDP has worked through what it was given
+before", a read of DPC_STATUS while the RDP had work looked through the queued
+DPC_END ranges for one that began at a new DPC_START and was not reached yet. The
+ranges were only taken off the queue by reads of DPC_CURRENT. A microcode that
+polls DPC_STATUS and never reads DPC_CURRENT - libdragon's rspq, waiting for the
+RDP - kept all 2048 of them, and every one of its polls went through them all.
+
+The ranges are queued in the order of their work, so the last one that began at a
+new DPC_START decides. Its position is now kept and compared; nothing else changes.
+
+"Castello" (Macau Exports, Revision 2025; libdragon and Tiny3D), 800 frames in the
+headless harness: 316 s before, 15 s now (14 s with the timing model off); the
+work of each of its 1537 Sync_Fulls is the same as before. Beetle Adventure Racing,
+Donkey Kong 64 and MGC 2011: the RDRAM after the runs is identical to before.
+---
+ ares/n64/rdp/io.cpp            | 8 +++++---
+ ares/n64/rdp/rdp.cpp           | 1 +
+ ares/n64/rdp/rdp.hpp           | 1 +
+ ares/n64/rdp/serialization.cpp | 2 +-
+ 4 files changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/ares/n64/rdp/io.cpp b/ares/n64/rdp/io.cpp
+index 3d2b3a38..5d646280 100644
+--- a/ares/n64/rdp/io.cpp
++++ b/ares/n64/rdp/io.cpp
+@@ -49,9 +49,10 @@ auto RDP::readWord(u32 address, Thread& thread) -> u32 {
+     //output buffer again, never gets more than the buffer ahead of the RDP; with the bit cleared at the next DPC_END
+     //write it got up to five buffers ahead here and finished its task 3 to 8% early)
+     data.bit(10) = command.startValid;
+-    if(timing.enable && timing.pending) {
+-      for(u32 n : range(timing.rangeCount)) { auto& r = timing.ranges[(timing.rangeHead + n) & 2047]; if(r.fresh && r.before > timing.completed) { data.bit(10) = 1; break; } }
+-    }
++    //(the ranges are queued in the order of their work, so the last one that began at a new DPC_START decides.
++    //Looking through all 2048 of them at every read made a microcode that polls this register and never reads
++    //DPC_CURRENT, libdragon's, run at a twentieth of the speed)
++    if(timing.enable && timing.pending && timing.rangeFreshBefore > timing.completed) data.bit(10) = 1;
+     if(&thread == &cpu) cpu.forceSynchronize();
+   }
+ 
+@@ -108,6 +109,7 @@ auto RDP::writeWord(u32 address, u32 data_, Thread& thread) -> void {
+     range.fresh = timing.rangeFresh;
+     if(timing.enable && range.after > range.before) {
+       auto& t = timing;
++      if(range.fresh) t.rangeFreshBefore = range.before;
+       t.rangeFresh = 0;
+       if(t.rangeCount == 2048) { t.rangeHead = (t.rangeHead + 1) & 2047; t.rangeCount--; }
+       t.ranges[(t.rangeHead + t.rangeCount) & 2047] = range; t.rangeCount++;
+diff --git a/ares/n64/rdp/rdp.cpp b/ares/n64/rdp/rdp.cpp
+index b50dea32..f41103cd 100644
+--- a/ares/n64/rdp/rdp.cpp
++++ b/ares/n64/rdp/rdp.cpp
+@@ -31,6 +31,7 @@ auto RDP::crash(const char *reason) -> void {
+   timing.syncQueued = 0;
+   timing.rangeCount = 0;
+   timing.rangeFresh = 0;
++  timing.rangeFreshBefore = 0;
+   timing.depthSeen = timing.depthLast = 0;
+ }
+ 
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index dad9ddc4..df0ab54b 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -313,6 +313,7 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     Range  ranges[2048];
+     u32    rangeHead, rangeCount;
+     bool   rangeFresh;             //the next range begins at a new DPC_START
++    u64    rangeFreshBefore;       //the work submitted before the last range that began at a new DPC_START
+     bool   depthSeen, depthLast;   //a primitive of this frame / of the previous one used the depth buffer (for the SP DMA's placement)
+   } timing;
+ 
+diff --git a/ares/n64/rdp/serialization.cpp b/ares/n64/rdp/serialization.cpp
+index a92cd0d0..04d37aa2 100644
+--- a/ares/n64/rdp/serialization.cpp
++++ b/ares/n64/rdp/serialization.cpp
+@@ -61,7 +61,7 @@ auto RDP::serialize(serializer& s) -> void {
+   s(timing.syncTargets);
+   s(timing.framePixels);
+   s(timing.frameCycles);
+-  if(s.reading()) timing.rangeHead = timing.rangeCount = 0, timing.rangeFresh = 0;  //the fetch-pointer ranges are not saved: DPC_CURRENT reads as DPC_END until the next DPC_END write
++  if(s.reading()) timing.rangeHead = timing.rangeCount = 0, timing.rangeFresh = 0, timing.rangeFreshBefore = 0;  //the fetch-pointer ranges are not saved: DPC_CURRENT reads as DPC_END until the next DPC_END write
+ 
+   s(edge.lmajor);
+   s(edge.level);
+-- 
+2.43.0
+

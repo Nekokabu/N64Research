@@ -1,0 +1,94 @@
+From 1a676a59eef3669a3b8bc4960903dc99ebdab48e Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sat, 28 Nov 2026 15:52:02 +0900
+Subject: [PATCH 66/77] n64/rdp: the extra of a CPU transfer that meets an SP
+ DMA does not grow with the VI (task_timing v79)
+
+Patch 0065 added 8.3 clocks x the VI scale to a cache line transfer that begins while an SP DMA is in flight,
+measured with data fills and the games' VI only. task_timing v79 on the console: the same pair of rows (the RDP alone
+on a finished list; the RSP halted / the task's transfers replayed end to end) with the VI off and for the other kinds
+of transfer. RDP clocks a transfer costs more beside the replay, bar_s1716 / bar_s1727:
+
+                          console          0065          this patch
+  VI off, data fill       1.77 / 2.13     1.35 / 1.48    1.78 / 1.90
+  VI off, another row     2.54 / 2.64     1.75 / 1.86    2.18 / 2.28
+  VI off, instruction     1.66 / 2.06     1.36 / 1.59    1.84 / 2.04
+  VI off, store           4.42 / 4.34     3.61 / 3.43    4.56 / 4.35
+  VI off, no drawing      1.87 / 2.00     1.16 / 1.12    1.58 / 1.59
+  games' VI, data fill    2.00 / 2.31     2.08 / 2.34    2.12 / 2.37
+  games' VI, instruction  2.31 / 2.22     2.23 / 2.34    2.27 / 2.35
+  games' VI, store        5.56 / 4.74     5.81 / 4.92    5.94 / 4.99
+
+Instruction fills and stores follow the value found for data fills. With the VI off the console has nearly as much
+as with the games' VI, where the scale made it 1.4 times less. The extra is now added outside the scale:
+cpuBesideDma = 11.5 (8.3 x the scale of the games' VI).
+
+Games: unmodified Beetle Adventure Racing intro 2134 frames (unchanged, console 2165); with the logger 229 / 322 frames
+in scenes 1 / 2 (231 / 322), RDP -0.6% / +0.8%; Donkey Kong 64 frames of 2 / 3 / 4 and more VI 8 / 374 / 42
+(8 / 378 / 38, console 9 / 390 / 25), RDP +0.5%, RSP +1.4%; MGC 2011 "@" +10 VI (+5).
+---
+ ares/n64/rdp/rdp.hpp    | 10 +++++++---
+ ares/n64/rdp/timing.cpp |  8 ++++----
+ 2 files changed, 11 insertions(+), 7 deletions(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 02fa12ce..97950c23 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -228,13 +228,17 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     f64    cpuWriteBack = 1.4, cpuWriteBackIdle = 0.7;
+     f64    cpuDrawTrim = 0.8, cpuDrawTrimVi = 1.0;  //a fill beside a triangle or a rectangle: 0.8 clocks less with the VI off, 0.4 with the games' VI (task_timing v72 to v74)
+     f64    cpuDrawBase = 6.2;  //an instruction line fill beside a triangle or a rectangle, before the trim above; a data line cpuLineSize less (task_timing v75)
+-    //a cache line transfer that falls into an SP DMA costs the RDP that much more (x the scale). task_timing v78, the
++    //a cache line transfer that falls into an SP DMA costs the RDP that much more. task_timing v78, the
+     //RDP alone on a finished list, data fills in a loop without a register read, the games' VI: beside an RSP in an
+     //empty loop a fill costs what it costs beside a halted RSP (7.77 / 7.64 / 8.25 against 7.76 / 7.62 / 8.26 clocks,
+     //three lists); beside the task's own transfers replayed end to end 1.9 to 2.3 clocks more (2.2 to 2.3 beside
+     //loads and state commands alone), and beside the task itself 0.4 to 0.7 more (0.47 in task_timing v37). One value
+-    //for the fills that meet a transfer gives all three: 7.0 to 9.8 by row and list, 8.3 on average
+-    f64    cpuBesideDma = 8.3;
++    //for the fills that meet a transfer gives all three: 7.0 to 9.8 x the VI scale by row and list, 8.3 on average.
++    //task_timing v79, the same rows with the VI off and for the other kinds of transfer: beside the replay a data fill
++    //costs 1.8 / 2.1 clocks more with the VI off (2.0 / 2.3 with the games' VI), an instruction fill 1.7 / 2.1 (2.3 /
++    //2.2), a store 4.4 / 4.3 (5.6 / 4.7): about the same amount, where the VI scale would make it 1.4 times as much.
++    //So the amount is not scaled: 8.3 x the scale of the games' VI = 11.5
++    f64    cpuBesideDma = 11.5;
+     f64    contendCpuR = 5.9;      //an uncached CPU read of an RDRAM word (task_timing v29: 6.9 to 7.9 clocks beside a task in the 320x240 mode)
+     //added by where the transfer is, for a data fill / an instruction fill / a write-back: the megabyte of the command
+     //list (+0.3 to 0.9), of the colour buffer (data +2.3 to 2.7, instruction +4.3 to 7.0, a random store +2.9 to 6.2),
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index ac24710e..c377b9db 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -127,8 +127,8 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+   f64 extra = 0.0, place = 0.0;
+   if(kind == CpuRegisterRead) return timing.contendRegister * (1.0 + (viModeFactor() - 1.0) * timing.contendRegisterVi);
+   f64 scale = contendScale(ContendCpu);
+-  //a cache line transfer that falls into an SP DMA costs the RDP more; an RSP that merely runs changes nothing
+-  //(task_timing v78)
++  //a cache line transfer that falls into an SP DMA costs the RDP more, the same with the VI on and off; an RSP that
++  //merely runs changes nothing (task_timing v78, v79)
+   f64 task = kind <= CpuWriteBack && rsp.dma.busy.any() ? timing.cpuBesideDma : 0.0;
+   //A cache line fill in the 2 KiB row of RDRAM the CPU used last in that megabyte is cheap, one in another row dear
+   //(task_timing v31: lines up to 256 bytes apart 8.2 to 9.3 clocks, 2 KiB or more apart 12.6 to 14.1, in between in
+@@ -194,7 +194,7 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+     //another row, instruction fills), with the game's VI +0.2 to +0.5 (four lists). The table (rdp_timing v60 to v73)
+     //was measured with loads in a steady rhythm, which cost more than loads at uneven intervals (task_timing v37).
+     f64 trim = drawing ? max(0.0, timing.cpuDrawTrim - timing.cpuDrawTrimVi * (scale - 1.0)) : 0.0;
+-    return max(0.0, (base + lineSize + place + task) * scale + otherRow + extra - trim);
++    return max(0.0, (base + lineSize + place) * scale + task + otherRow + extra - trim);
+   }
+   if(kind < CpuUncachedWrite && address < 0x0080'0000) {
+     u32 megabyte = address >> 20;
+@@ -214,7 +214,7 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+   //20.9) and 12.9 (17.6).
+   f64 writeBack = 0.0, writeBackIdle = 0.0;
+   if(kind == CpuWriteBack) { if(timingDrawing()) writeBack = timing.cpuWriteBack; else writeBackIdle = timing.cpuWriteBackIdle; }
+-  return (clocks + writeBack + place + task) * scale + extra + writeBackIdle;
++  return (clocks + writeBack + place) * scale + task + extra + writeBackIdle;
+ }
+ 
+ //'cost' clocks of work during which a CPU data / instruction cache line fill costs the RDP 'data' / 'instruction'
+-- 
+2.43.0
+

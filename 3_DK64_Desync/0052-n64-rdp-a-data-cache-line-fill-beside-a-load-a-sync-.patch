@@ -1,0 +1,90 @@
+From 63041a061fa50e41d9a5766104b0b05ca1527eb0 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Fri, 27 Nov 2026 01:25:01 +0900
+Subject: [PATCH 52/77] n64/rdp: a data cache line fill beside a load, a sync
+ or a state command costs the RDP nothing
+
+task_timing v60 (console): v59's measurement with the fills in line order, so
+that 127 of 128 stay in the 2 KiB row of the one before (the cheap fill).
+
+Stretches between two triangles, by the share of drawing in their work, with
+one fill a round / four fills a round / one fill and the VI on:
+  86% drawing  +11.7% / +16.2% / +14.7%
+  42% drawing   +3.6% /  +6.0% /  +7.7%
+  14% drawing   +0.6% /  +2.0% /  +5.7%
+The frame's average, charged whatever the command, gave +11 to +13%, +17 to
++20% and +14 to +15% for all three.
+
+While the command in work is not a triangle or a rectangle, a data fill in the
+row used last now costs nothing with the VI off and 5.0 x (scale - 1) clocks
+with it on (1.8 in the games' modes), and one in another row 2.3 clocks more
+(0051 had none). Instruction fills and write-backs beside such commands are
+not measured yet and keep the frame's average.
+
+The lists between their first and last triangle, console / before / now:
+one fill a round +11.8 +10.8 +8.3% / +11.7 +12.8 +11.3% / +10.5 +10.6 +9.1%;
+four +16.6 +15.0 +13.1% / +18.9 +20.9 +18.5% / +16.9 +17.4 +14.8%;
+with the VI +15.1 +13.9 +11.7% / +14.8 +16.4 +14.4% / +13.5 +14.0 +12.0%.
+
+Note on 0051: the whole-list figures of its message end at the DP interrupt,
+which that ROM looks for every 256 rounds only; the figures above stop at the
+last triangle and do not have that step.
+---
+ ares/n64/rdp/rdp.hpp    |  4 ++++
+ ares/n64/rdp/timing.cpp | 15 ++++++++++++---
+ 2 files changed, 16 insertions(+), 3 deletions(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 953496a1..853da272 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -201,6 +201,10 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     f64    contendCpuU = 2.6;      //an uncached CPU write
+     f64    cpuLineSize = 0.3;      //a 16-byte data line costs that much less than a 32-byte instruction line
+     f64    cpuOtherRow = 4.5, cpuOtherRowVi = 0.6;  //a fill in another row: + 4.5 clocks x (1 + (scale of the CPU transfers - 1) x 0.6) (task_timing v33)
++    //while the command in work is not a triangle or a rectangle (a texture load, a sync, a state command): a data cache
++    //line fill in the row used last costs the RDP nothing with the VI off and 1.8 clocks with it on (5.0 x (scale - 1)),
++    //one in another row 2.3 clocks more (task_timing v59 / v60)
++    f64    cpuOtherRowIdle = 2.3, cpuIdleVi = 5.0;
+     f64    cpuTask = 0.6;          //a cache line transfer while the RSP runs: + 0.6 clocks (x the scale) (task_timing v30 to v35: beside the task against beside the RDP alone)
+     f64    contendCpuR = 5.9;      //an uncached CPU read of an RDRAM word (task_timing v29: 6.9 to 7.9 clocks beside a task in the 320x240 mode)
+     //added by where the transfer is, for a data fill / an instruction fill / a write-back: the megabyte of the command
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 5099ac05..c57f36d0 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -142,19 +142,28 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+     bool same = cpu.busSame;  //CPU::busRowUse()
+     f64 lineSize = kind == CpuInstructionFill ? 0.0 : -timing.cpuLineSize;
+     //The fixed amount of the dear fill is lost only while the RDP has a triangle or a rectangle in work. Beside a texture
+-    //load, a sync or a state command the dear fill costs 2.3 to 2.6 clocks, no more than the cheap one (task_timing v59:
++    //load, a sync or a state command the dear fill costs 2.3 to 2.6 clocks in all (task_timing v59:
+     //the time of every command of three Beetle Adventure Racing lists with one and with four dear data fills between
+     //the reads of DPC_CURRENT; triangles lose 9.1 to 10.0 clocks a fill whatever their size, and the stretches between
+     //two triangles lose in proportion to the drawing in them: 86% drawing +20.6%, 42% +9.8%, 14% +7.3%, where the
+     //uniform charge gave +20 to +22% for all three. The lists as a whole then lose 7.0 to 7.5 ticks of Count a fill
+     //for the console's 6.7 to 7.4; 7.6 to 8.1 before).
+-    f64 otherRow = same || !timingDrawing() ? 0.0 : timing.cpuOtherRow * (1.0 + (scale - 1.0) * timing.cpuOtherRowVi);
++    //task_timing v60, the same with fills in line order (127 of 128 in the row of the one before): beside the stretches
++    //between two triangles that are 14% / 42% / 86% drawing the RDP loses +0.6% / +3.6% / +11.7% with one fill a round
++    //and +2.0% / +6.0% / +16.2% with four, where the frame's average gave +11 to +13% and +17 to +20% for all three:
++    //a data fill in the same row costs nothing beside a load, a sync or a state command. With the VI on it costs
++    //1.8 clocks there (+5.7% / +7.7% / +14.7%). The fill in another row comes to 2.3 clocks (v59 and v60: +6.8% / +9.9%).
++    //Instruction fills and write-backs beside such commands are not measured yet and keep the frame's average.
++    bool drawing = timingDrawing();
++    f64 base = timing.cpuLossInstruction;
++    f64 otherRow = same ? 0.0 : (drawing ? timing.cpuOtherRow : timing.cpuOtherRowIdle) * (1.0 + (scale - 1.0) * timing.cpuOtherRowVi);
++    if(!drawing && kind == CpuDataFill) { base = timing.cpuIdleVi * (scale - 1.0) / scale; lineSize = 0.0; }
+     u32 placeKind = same ? CpuInstructionFill : CpuDataFill;
+     if(megabyte == (timing.colorAddress & 0xffffff) >> 20) place = timing.cpuColor[placeKind];
+     else if((timing.depthSeen || timing.depthLast) && megabyte == (timing.depthAddress & 0xffffff) >> 20) place = timing.cpuDepth[placeKind];
+     else if(!command.source && megabyte == (u32)command.current >> 20) place = timing.cpuList[placeKind];
+     if(vi.picture() && megabyte == ((u32)vi.io.dramAddress & 0xffffff) >> 20) extra = (vi.io.antialias < 2 ? timing.cpuVi[placeKind] : timing.cpuViAA2[placeKind]) * timing.viPicture;
+-    return (timing.cpuLossInstruction + lineSize + place + task) * scale + otherRow + extra;
++    return (base + lineSize + place + task) * scale + otherRow + extra;
+   }
+   if(kind < CpuUncachedWrite && address < 0x0080'0000) {
+     u32 megabyte = address >> 20;
+-- 
+2.43.0
+

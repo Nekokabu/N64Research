@@ -1,0 +1,78 @@
+From 20bca089e9c2175110e5a65234b055288dc87a05 Mon Sep 17 00:00:00 2001
+From: Nekokabu <nekokabu@gmail.com>
+Date: Sat, 28 Nov 2026 10:33:03 +0900
+Subject: [PATCH 65/77] n64/rdp: a CPU transfer costs the RDP more while an SP
+ DMA is in flight, not while the RSP merely runs (task_timing v78)
+
+Patch 0064 charged every cache line transfer 0.35 clocks (x the VI scale) more whenever the RSP was not halted.
+task_timing v78 on the console (the RDP alone on a finished list, a data fill a round of a loop without a register
+read, the games' VI and AI, three lists of the Beetle Adventure Racing intro), RDP clocks lost per fill:
+
+                              RSP halted        RSP in an empty loop   the task's transfers replayed end to end
+  same row                    7.76 7.62 8.26    7.77 7.64 8.25         9.66 9.92 (8.93: the replay ends early)
+  same row, uneven intervals  7.25 7.67 7.89    7.31 7.74 7.96         9.38 9.72 (9.22)
+  another row                 12.85 12.91 13.32 12.89 12.91 13.31      15.57 15.95 (14.54)
+  no drawing, same row        7.01 5.89 6.78    7.03 5.90 6.81         9.25 8.23 8.96
+  no drawing, another row     11.47 10.48 11.46 11.52 10.67 11.44      15.40 14.21 14.83
+  the task itself (8 KiB FIFO; fills while the RSP runs): 8.28 8.30 8.70, uneven intervals 7.82 8.24 8.37
+
+An RSP that runs without a transfer changes nothing. Beside the transfers a fill costs 1.9 to 2.3 clocks more, beside
+loads and state commands as much as beside triangles; beside the task itself 0.4 to 0.7 more.
+
+The charge now applies to a transfer that begins while an SP DMA is in flight: cpuBesideDma = 8.3 clocks (x the
+scale). Against the rows with the RSP halted the model then has +2.1 / +2.3 beside the replay (console +1.9 / +2.3),
++2.0 beside the replay without drawing (+2.2 to +2.3), +0.5 to +0.6 beside the task itself (+0.4 to +0.7). The value
+is the average of what each row and list asks for (7.0 to 9.8 for fills in the same row; fills in another row beside
+loads and state commands alone ask for 13 to 15 and stay 1.2 to 1.9 clocks short).
+
+Games: unmodified Beetle Adventure Racing intro 2134 frames (2137 before, console 2165); with the logger 231 / 322
+frames in scenes 1 / 2 (230 / 323, console 231 / 325), RDP -0.8% / +0.8%; Donkey Kong 64 frames of 2 / 3 / 4 and more
+VI 8 / 378 / 38 (8 / 375 / 42, console 9 / 390 / 25), RDP +0.4%, RSP +1.1%; MGC 2011 "@" +5 VI (-6).
+
+Measured with data fills and the VI on only; instruction fills, write-backs and the VI off use the same value.
+---
+ ares/n64/rdp/rdp.hpp    | 11 +++++++----
+ ares/n64/rdp/timing.cpp |  5 +++--
+ 2 files changed, 10 insertions(+), 6 deletions(-)
+
+diff --git a/ares/n64/rdp/rdp.hpp b/ares/n64/rdp/rdp.hpp
+index 7fdd1248..02fa12ce 100644
+--- a/ares/n64/rdp/rdp.hpp
++++ b/ares/n64/rdp/rdp.hpp
+@@ -228,10 +228,13 @@ struct RDP : Thread, Memory::RCP<RDP> {
+     f64    cpuWriteBack = 1.4, cpuWriteBackIdle = 0.7;
+     f64    cpuDrawTrim = 0.8, cpuDrawTrimVi = 1.0;  //a fill beside a triangle or a rectangle: 0.8 clocks less with the VI off, 0.4 with the games' VI (task_timing v72 to v74)
+     f64    cpuDrawBase = 6.2;  //an instruction line fill beside a triangle or a rectangle, before the trim above; a data line cpuLineSize less (task_timing v75)
+-    //a cache line transfer while the RSP runs costs the RDP that much more (x the scale). task_timing v37 (loads at
+-    //uneven intervals, three tasks, the games' VI): beside the task less beside the RDP alone 0.2 to 0.9 clocks, 0.47
+-    //on average (0.6 x the scale = 0.83 before, from the steady loops of task_timing v30 to v35)
+-    f64    cpuTask = 0.35;
++    //a cache line transfer that falls into an SP DMA costs the RDP that much more (x the scale). task_timing v78, the
++    //RDP alone on a finished list, data fills in a loop without a register read, the games' VI: beside an RSP in an
++    //empty loop a fill costs what it costs beside a halted RSP (7.77 / 7.64 / 8.25 against 7.76 / 7.62 / 8.26 clocks,
++    //three lists); beside the task's own transfers replayed end to end 1.9 to 2.3 clocks more (2.2 to 2.3 beside
++    //loads and state commands alone), and beside the task itself 0.4 to 0.7 more (0.47 in task_timing v37). One value
++    //for the fills that meet a transfer gives all three: 7.0 to 9.8 by row and list, 8.3 on average
++    f64    cpuBesideDma = 8.3;
+     f64    contendCpuR = 5.9;      //an uncached CPU read of an RDRAM word (task_timing v29: 6.9 to 7.9 clocks beside a task in the 320x240 mode)
+     //added by where the transfer is, for a data fill / an instruction fill / a write-back: the megabyte of the command
+     //list (+0.3 to 0.9), of the colour buffer (data +2.3 to 2.7, instruction +4.3 to 7.0, a random store +2.9 to 6.2),
+diff --git a/ares/n64/rdp/timing.cpp b/ares/n64/rdp/timing.cpp
+index 8bc2133c..ac24710e 100644
+--- a/ares/n64/rdp/timing.cpp
++++ b/ares/n64/rdp/timing.cpp
+@@ -127,8 +127,9 @@ auto RDP::timingCpu(u32 kind, f64 clocks, u32 address) -> f64 {
+   f64 extra = 0.0, place = 0.0;
+   if(kind == CpuRegisterRead) return timing.contendRegister * (1.0 + (viModeFactor() - 1.0) * timing.contendRegisterVi);
+   f64 scale = contendScale(ContendCpu);
+-  //beside a running RSP task a cache line transfer costs a little more than beside the RDP alone (task_timing v30 to v35)
+-  f64 task = kind <= CpuWriteBack && !rsp.status.halted ? timing.cpuTask : 0.0;
++  //a cache line transfer that falls into an SP DMA costs the RDP more; an RSP that merely runs changes nothing
++  //(task_timing v78)
++  f64 task = kind <= CpuWriteBack && rsp.dma.busy.any() ? timing.cpuBesideDma : 0.0;
+   //A cache line fill in the 2 KiB row of RDRAM the CPU used last in that megabyte is cheap, one in another row dear
+   //(task_timing v31: lines up to 256 bytes apart 8.2 to 9.3 clocks, 2 KiB or more apart 12.6 to 14.1, in between in
+   //proportion to the rows crossed; v32: the same with up to 1000 CPU cycles between the fills; v34 / v35: the same in
+-- 
+2.43.0
+
